@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --cs-bg-pure: #000000;
+  --cs-bg-chrome: #0b0b0c;
+  --cs-bg-surface: #121214;
+  --cs-bg-hover: #1c1c1f;
+  --cs-bg-pressed: #27272a;
+  --cs-border: #27272a;
+  --cs-border-hover: #3f3f46;
+  --cs-text-primary: #ededed;
+  --cs-text-secondary: #a1a1aa;
+  --cs-text-muted: #71717a;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #000000;
+  color: #ededed;
+  font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono {
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Clean APO minimalist flat scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 0px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}

@@ -1,0 +1,33 @@
+# Secrets & local user state
+backend/token.json
+backend/credentials.json
+backend/settings.json
+
+# SQLite databases & caches
+backend/*.db*
+backend/.thumbs_cache/
+backend/mock_data/
+
+# Python artifacts
+backend/__pycache__/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
+# Google Drive temp folders
+.tmp.drivedownload/
+.tmp.driveupload/
+
+# D-drive deduplicator reports (contain local file paths)
+scripts/dedupe_reports/
+
+# PyInstaller build outputs & portable test/user folders
+build/
+dist/
+*.log
+CleanSync_data/
+*.spec.bak
