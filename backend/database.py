@@ -1,6 +1,7 @@
 import sqlite3
 import os
 import json
+import secrets
 import threading
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
@@ -532,10 +533,24 @@ def init_db():
             "local_cache_min_free_gb": "15",
             "clean_lowres_previews": "true",
             "per_camera_routing": "false",
+            "remote_monitor_enabled": "false",
+            "remote_monitor_port": "8765",
+            "remote_status_token": "",
+            "discord_notify_enabled": "false",
+            "discord_webhook_url": "",
+            "discord_mention_user_id": "",
         }
 
         for k, v in default_settings.items():
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+        cursor.execute("SELECT value FROM settings WHERE key = 'remote_status_token'")
+        tok_row = cursor.fetchone()
+        if not tok_row or not (tok_row["value"] or "").strip():
+            cursor.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('remote_status_token', ?)",
+                (secrets.token_urlsafe(24),),
+            )
 
         # 3. Auto-recover real local backup directories if currently empty
         cursor.execute("SELECT value FROM settings WHERE key = 'local_backup_paths'")
@@ -715,6 +730,22 @@ def set_setting(key: str, value: str):
     _set_settings_batch({key: str(value)})
 
 
+def get_remote_status_token() -> str:
+    """Returns the persistent remote read-only status token, creating one if absent."""
+    tok = (get_setting("remote_status_token", "") or "").strip()
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        set_setting("remote_status_token", tok)
+    return tok
+
+
+def regenerate_remote_status_token() -> str:
+    """Generates and persists a fresh remote read-only status token."""
+    tok = secrets.token_urlsafe(24)
+    set_setting("remote_status_token", tok)
+    return tok
+
+
 def get_all_settings() -> Dict[str, Any]:
     conn = get_connection()
     try:
@@ -757,6 +788,12 @@ def get_all_settings() -> Dict[str, Any]:
     data["local_cache_min_free_gb"] = str(data.get("local_cache_min_free_gb") or "15")
     data["clean_lowres_previews"] = "false" if str(data.get("clean_lowres_previews", "true")).lower() == "false" else "true"
     data["per_camera_routing"] = "true" if str(data.get("per_camera_routing", "false")).lower() == "true" else "false"
+    data["remote_monitor_enabled"] = "true" if str(data.get("remote_monitor_enabled", "false")).lower() == "true" else "false"
+    data["remote_monitor_port"] = str(data.get("remote_monitor_port") or "8765")
+    data["remote_status_token"] = str(data.get("remote_status_token") or "")
+    data["discord_notify_enabled"] = "true" if str(data.get("discord_notify_enabled", "false")).lower() == "true" else "false"
+    data["discord_webhook_url"] = str(data.get("discord_webhook_url") or "").strip()
+    data["discord_mention_user_id"] = str(data.get("discord_mention_user_id") or "").strip()
     return data
 
 

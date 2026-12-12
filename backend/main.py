@@ -29,6 +29,7 @@ import time
 import uuid
 import hmac
 import shutil
+import socket
 import secrets
 import asyncio
 import threading
@@ -86,10 +87,19 @@ try:
         get_gdrive_cache_count,
         get_recent_logs,
         add_log,
+        get_remote_status_token,
+        regenerate_remote_status_token,
     )
     from .folder_picker import pick_folder_native, pick_file_native
     from .app_paths import get_frontend_dist_dir
     from .power_manager import acquire_wake_lock, release_wake_lock
+    from .remote_monitor import RemoteMonitorServer, sanitize_filename
+    from .discord_notifier import (
+        DiscordNotifier,
+        validate_discord_webhook_url,
+        validate_discord_user_id,
+        send_test_discord_notification,
+    )
     from .volume_detector import (
         VolumeDetectorService,
         list_all_drives,
@@ -173,10 +183,19 @@ except ImportError:
         get_gdrive_cache_count,
         get_recent_logs,
         add_log,
+        get_remote_status_token,
+        regenerate_remote_status_token,
     )
     from app_paths import get_frontend_dist_dir
     from power_manager import acquire_wake_lock, release_wake_lock
     from folder_picker import pick_folder_native, pick_file_native
+    from remote_monitor import RemoteMonitorServer, sanitize_filename
+    from discord_notifier import (
+        DiscordNotifier,
+        validate_discord_webhook_url,
+        validate_discord_user_id,
+        send_test_discord_notification,
+    )
     from volume_detector import (
         VolumeDetectorService,
         list_all_drives,
@@ -1084,12 +1103,171 @@ def _get_preview_stats_cached(card_path: str, is_staging: bool = False) -> Dict[
 
 volume_service = VolumeDetectorService(event_callback=on_volume_event)
 
+_last_completed_job_lock = threading.Lock()
+_last_completed_job: Optional[Dict[str, Any]] = None
+
+
+def _record_completed_job(
+    job_type: str,
+    source_label: str,
+    status: str,
+    summary: str = "",
+    error: Optional[str] = None,
+):
+    global _last_completed_job
+    entry = {
+        "type": job_type,
+        "source_label": source_label or "",
+        "status": status,
+        "summary": summary or "",
+        "error": str(error) if error else None,
+        "finished_at": datetime.now(timezone.utc).isoformat(),
+    }
+    with _last_completed_job_lock:
+        _last_completed_job = entry
+
+
+def build_remote_status_payload() -> Dict[str, Any]:
+    """Builds a strictly sanitized, read-only status snapshot for Tailscale mobile & bot consumers."""
+    active_jobs_raw = job_manager.get_active_jobs()
+    sanitized_jobs: List[Dict[str, Any]] = []
+    pcts: List[float] = []
+    total_speed = 0.0
+    has_active_transfers = False
+
+    title_map = {
+        "copy": "Copy to Local",
+        "smart_sync": "Smart Upload",
+        "upload_drive": "Google Drive Upload",
+        "delete": "Card Cleanup",
+        "scan": "Media Scan",
+        "local_scan": "Local Index",
+        "cloud_index": "Cloud Index",
+    }
+
+    for j in active_jobs_raw:
+        jtype = str(j.get("type") or "")
+        if jtype in ("copy", "smart_sync", "upload_drive", "delete"):
+            has_active_transfers = True
+        lp = j.get("last_progress") if isinstance(j.get("last_progress"), dict) else {}
+        try:
+            pct = round(min(100.0, max(0.0, float(lp.get("percent") or 0.0))), 1)
+        except (TypeError, ValueError):
+            pct = 0.0
+        pcts.append(pct)
+        try:
+            spd = round(max(0.0, float(lp.get("speed_mb_s") or 0.0)), 2)
+        except (TypeError, ValueError):
+            spd = 0.0
+        total_speed += spd
+
+        src_lbl = j.get("source_label") or lp.get("source_label") or ""
+        curr_file = sanitize_filename(lp.get("current_file") or "")
+        xferred = lp.get("uploaded_bytes") if lp.get("uploaded_bytes") is not None else lp.get("copied_bytes")
+
+        sanitized_jobs.append({
+            "job_id": j.get("job_id") or jtype,
+            "type": jtype,
+            "title": title_map.get(jtype, jtype or "Transfer"),
+            "source_label": src_lbl or ("Google Drive Queue" if jtype == "upload_drive" else "Active Source"),
+            "phase": str(lp.get("phase") or ("Running" if jtype != "upload_drive" else "Uploading")),
+            "percent": pct,
+            "speed_mb_s": spd,
+            "eta_seconds": lp.get("eta_seconds"),
+            "current": int(lp.get("current") or 0),
+            "total": int(lp.get("total") or 0),
+            "transferred_bytes": int(xferred or 0),
+            "total_bytes": int(lp.get("total_bytes") or 0),
+            "current_file": curr_file,
+            "detail": str(lp.get("detail") or "")[:120],
+            "started_at": j.get("started_at"),
+        })
+
+    queue_raw = job_manager.get_upload_queue()
+    sanitized_queue = [
+        {
+            "id": q.get("id"),
+            "label": q.get("label") or "Queued Source",
+            "file_count": int(q.get("file_count") or 0),
+            "is_selection": bool(q.get("is_selection")),
+            "queued_at": q.get("queued_at"),
+        }
+        for q in queue_raw
+    ]
+
+    storage_raw = _get_local_save_storage_info()
+    sanitized_storage = (
+        {
+            "free_bytes": int(storage_raw["free_bytes"]),
+            "used_bytes": int(storage_raw["used_bytes"]),
+            "total_bytes": int(storage_raw["total_bytes"]),
+        }
+        if storage_raw
+        else None
+    )
+
+    with _last_completed_job_lock:
+        last_done = dict(_last_completed_job) if _last_completed_job else None
+
+    aggregate_percent = round(sum(pcts) / len(pcts), 1) if pcts else None
+    return {
+        "app": "Clean Sync",
+        "host": socket.gethostname(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "busy": bool(sanitized_jobs),
+        "has_active_transfers": has_active_transfers,
+        "aggregate_percent": aggregate_percent,
+        "total_speed_mb_s": round(total_speed, 2) if sanitized_jobs else 0.0,
+        "active_jobs": sanitized_jobs,
+        "upload_queue": sanitized_queue,
+        "local_save_storage": sanitized_storage,
+        "last_completed_job": last_done,
+    }
+
+
+def _get_discord_notifier_settings() -> Tuple[bool, str, str]:
+    enabled = (get_setting("discord_notify_enabled", "false") or "false").lower() == "true"
+    webhook_url = (get_setting("discord_webhook_url", "") or "").strip()
+    mention_uid = (get_setting("discord_mention_user_id", "") or "").strip()
+    return enabled, webhook_url, mention_uid
+
+
+def _parse_remote_monitor_port(raw_port: Optional[str]) -> int:
+    try:
+        port_num = int(str(raw_port or "8765").strip())
+    except (TypeError, ValueError):
+        return 8765
+    return max(1024, min(65535, port_num))
+
+
+remote_monitor = RemoteMonitorServer(
+    status_provider=build_remote_status_payload,
+    token_provider=get_remote_status_token,
+)
+discord_notifier = DiscordNotifier(settings_provider=_get_discord_notifier_settings)
+
+
+def _sync_remote_monitor_from_settings() -> Dict[str, Any]:
+    enabled = (get_setting("remote_monitor_enabled", "false") or "false").lower() == "true"
+    port_num = _parse_remote_monitor_port(get_setting("remote_monitor_port", "8765"))
+    return remote_monitor.sync(enabled=enabled, port=port_num)
+
+
+def _safe_discord_notify(fn_name: str, *args: Any, **kwargs: Any) -> None:
+    try:
+        fn = getattr(discord_notifier, fn_name, None)
+        if fn is not None:
+            fn(*args, **kwargs)
+    except Exception:
+        pass
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global main_loop
     main_loop = asyncio.get_running_loop()
     init_db()
+    get_remote_status_token()
     purge_invalid_card_cache()
     # Auto-adopt already-mounted removable card or clear stale unmounted cfx_path
     stored_cfx = clean_path(get_setting("cfx_path", ""))
@@ -1098,6 +1276,7 @@ async def lifespan(app: FastAPI):
         set_setting("cfx_path", detected_mp)
     clean_and_verify_token()
     volume_service.start()
+    _sync_remote_monitor_from_settings()
     add_log(
         "INFO",
         "Clean Sync started (OAuth scopes: drive.metadata.readonly + non-destructive drive.file; "
@@ -1121,6 +1300,8 @@ async def lifespan(app: FastAPI):
             ).start()
     yield
     volume_service.stop()
+    remote_monitor.stop()
+    discord_notifier.stop()
     add_log("INFO", "Clean Sync stopped.")
 
 
@@ -1194,6 +1375,16 @@ class SettingsUpdate(BaseModel):
     local_cache_min_free_gb: Optional[Union[str, int, float]] = None
     clean_lowres_previews: Optional[Union[str, bool]] = None
     per_camera_routing: Optional[Union[str, bool]] = None
+    remote_monitor_enabled: Optional[Union[str, bool]] = None
+    remote_monitor_port: Optional[Union[str, int]] = None
+    discord_notify_enabled: Optional[Union[str, bool]] = None
+    discord_webhook_url: Optional[str] = None
+    discord_mention_user_id: Optional[str] = None
+
+
+class TestDiscordRequest(BaseModel):
+    webhook_url: Optional[str] = None
+    mention_user_id: Optional[str] = None
 
 
 class ScanRequest(BaseModel):
@@ -1592,6 +1783,41 @@ def update_settings(payload: SettingsUpdate):
 
     if payload.per_camera_routing is not None:
         set_setting("per_camera_routing", "true" if str(payload.per_camera_routing).lower() == "true" else "false")
+
+    remote_changed = False
+    if payload.remote_monitor_enabled is not None:
+        set_setting("remote_monitor_enabled", "true" if str(payload.remote_monitor_enabled).lower() == "true" else "false")
+        remote_changed = True
+
+    if payload.remote_monitor_port is not None:
+        try:
+            port_num = int(str(payload.remote_monitor_port).strip())
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Remote monitor port must be an integer between 1024 and 65535.")
+        if port_num < 1024 or port_num > 65535:
+            raise HTTPException(status_code=400, detail="Remote monitor port must be between 1024 and 65535.")
+        set_setting("remote_monitor_port", str(port_num))
+        remote_changed = True
+
+    if payload.discord_webhook_url is not None:
+        try:
+            clean_wh = validate_discord_webhook_url(payload.discord_webhook_url)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        set_setting("discord_webhook_url", clean_wh)
+
+    if payload.discord_mention_user_id is not None:
+        try:
+            clean_uid = validate_discord_user_id(payload.discord_mention_user_id)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        set_setting("discord_mention_user_id", clean_uid)
+
+    if payload.discord_notify_enabled is not None:
+        set_setting("discord_notify_enabled", "true" if str(payload.discord_notify_enabled).lower() == "true" else "false")
+
+    if remote_changed:
+        _sync_remote_monitor_from_settings()
 
     # 6. Handle matching_strictness updates
     matching_changed = False
@@ -2079,6 +2305,7 @@ def action_copy_to_local(payload: Optional[CopyRequest] = None):
                 "source_label": source_label,
                 "destination": target_local_dir,
             })
+            _safe_discord_notify("notify_job_started", job_id, "copy", source_label)
 
             def progress_cb(data: Dict[str, Any]):
                 enriched = dict(data)
@@ -2086,6 +2313,7 @@ def action_copy_to_local(payload: Optional[CopyRequest] = None):
                     enriched["job_id"] = job_id
                     enriched["source_path"] = card_path
                     enriched["source_label"] = source_label
+                    _safe_discord_notify("notify_job_progress", job_id, "copy", source_label, enriched)
                 job_manager.update_progress(enriched, job_type="copy", job_id=job_id)
                 broadcast_sync(enriched)
 
@@ -2098,13 +2326,20 @@ def action_copy_to_local(payload: Optional[CopyRequest] = None):
                 graceful_stop_event=job_manager.get_graceful_stop_event(job_id),
                 allow_backup_overlap=is_staging,
             )
+            was_cancelled = bool(res.get("cancelled", False))
+            copied_n = int(res.get("copied_count", 0) or 0)
+            copy_errs = res.get("errors") or []
+            copy_status = "cancelled" if was_cancelled else ("error" if (copy_errs and copied_n == 0) else "completed")
+            copy_summary = f"Copied {copied_n} file(s)" + (f" ({len(copy_errs)} error(s))" if copy_errs else "")
+            _record_completed_job("copy", source_label, copy_status, copy_summary, copy_errs[0] if copy_errs else None)
+            _safe_discord_notify("notify_job_finished", job_id, "copy", source_label, copy_status, copy_summary, copy_errs[0] if copy_errs else None)
             broadcast_sync({
                 "type": "copy_completed",
                 "job_id": job_id,
                 "source_path": card_path,
                 "source_label": source_label,
                 "card_path": card_path,
-                "cancelled": bool(res.get("cancelled", False)),
+                "cancelled": was_cancelled,
                 "result": res,
                 "stats": get_summary_stats(card_path=card_path),
                 "local_cache_count": get_local_cache_count(),
@@ -2113,6 +2348,8 @@ def action_copy_to_local(payload: Optional[CopyRequest] = None):
             })
         except Exception as e:
             add_log("ERROR", f"Copy task failed for {card_path}: {e}")
+            _record_completed_job("copy", source_label, "error", "", str(e))
+            _safe_discord_notify("notify_job_finished", job_id, "copy", source_label, "error", "", str(e))
             broadcast_sync({
                 "type": "copy_error",
                 "job_id": job_id,
@@ -2243,10 +2480,12 @@ def action_smart_upload(payload: Optional[SmartUploadRequest] = None):
                     "delete_source_mode": delete_source_mode,
                     "local_cache_mode": local_cache_mode,
                 })
+                _safe_discord_notify("notify_job_started", _jid, "smart_sync", _label)
 
                 def _progress_cb(data: Dict[str, Any]):
                     if data.get("type") != "file_status_updated":
                         job_manager.update_progress(data, job_type="smart_sync", job_id=_jid)
+                        _safe_discord_notify("notify_job_progress", _jid, "smart_sync", _label, data)
                     broadcast_sync(data)
 
                 res = run_smart_sync(
@@ -2266,13 +2505,21 @@ def action_smart_upload(payload: Optional[SmartUploadRequest] = None):
                 )
                 clear_card_walk_cache(_c_path)
                 is_dir_still = os.path.isdir(_c_path)
+                was_cancelled = bool(res.get("cancelled", False))
+                uploaded_n = int(res.get("uploaded_count", 0) or 0)
+                copied_n = int(res.get("copied_count", 0) or 0)
+                smart_errs = res.get("errors") or []
+                smart_status = "cancelled" if was_cancelled else ("error" if (smart_errs and uploaded_n == 0 and copied_n == 0) else "completed")
+                smart_summary = f"Copied {copied_n}, uploaded {uploaded_n} file(s)" + (f" ({len(smart_errs)} error(s))" if smart_errs else "")
+                _record_completed_job("smart_sync", _label, smart_status, smart_summary, smart_errs[0] if smart_errs else None)
+                _safe_discord_notify("notify_job_finished", _jid, "smart_sync", _label, smart_status, smart_summary, smart_errs[0] if smart_errs else None)
                 broadcast_sync({
                     "type": "smart_sync_completed",
                     "job_id": _jid,
                     "source_path": _c_path,
                     "source_label": _label,
                     "card_path": _c_path,
-                    "cancelled": bool(res.get("cancelled", False)),
+                    "cancelled": was_cancelled,
                     "result": res,
                     "stats": get_summary_stats(card_path=_c_path) if is_dir_still else None,
                     "drive_info": get_drive_info(_c_path) if is_dir_still else None,
@@ -2285,6 +2532,8 @@ def action_smart_upload(payload: Optional[SmartUploadRequest] = None):
                 })
             except Exception as e:
                 add_log("ERROR", f"Smart Upload failed for {_c_path}: {e}")
+                _record_completed_job("smart_sync", _label, "error", "", str(e))
+                _safe_discord_notify("notify_job_finished", _jid, "smart_sync", _label, "error", "", str(e))
                 broadcast_sync({
                     "type": "smart_sync_error",
                     "job_id": _jid,
@@ -2502,9 +2751,11 @@ def _start_upload_queue_worker(first_item: Dict[str, Any]):
         folders_completed = 0
         was_cancelled = False
         last_c_path = first_item["card_path"]
+        last_c_label = first_item["label"]
         released_by_pop = False
 
         try:
+            _safe_discord_notify("notify_job_started", "upload_drive", "upload_drive", first_item["label"])
             current_item: Optional[Dict[str, Any]] = first_item
             while current_item is not None:
                 c_path = current_item["card_path"]
@@ -2512,6 +2763,7 @@ def _start_upload_queue_worker(first_item: Dict[str, Any]):
                 c_files = current_item.get("files")
                 c_label = current_item["label"]
                 last_c_path = c_path
+                last_c_label = c_label
 
                 remaining_queue = jm.get_upload_queue()
                 broadcast_sync({
@@ -2548,6 +2800,7 @@ def _start_upload_queue_worker(first_item: Dict[str, Any]):
                         payload["source_path"] = src_path
                         payload["source_label"] = src_label
                         payload["queue_remaining"] = len(jm.get_upload_queue())
+                        _safe_discord_notify("notify_job_progress", "upload_drive", "upload_drive", src_label, payload)
                     else:
                         payload = data
                     jm.update_progress(payload, job_type="upload_drive")
@@ -2586,6 +2839,11 @@ def _start_upload_queue_worker(first_item: Dict[str, Any]):
                 stats = get_summary_stats(card_path=None)
                 drive_info = None
 
+            up_status = "cancelled" if was_cancelled else ("error" if (agg_errors and agg_uploaded_count == 0) else "completed")
+            up_summary = f"Uploaded {agg_uploaded_count} / {agg_total_files} file(s)" + (f" ({len(agg_errors)} error(s))" if agg_errors else "")
+            _record_completed_job("upload_drive", last_c_label, up_status, up_summary, agg_errors[0] if agg_errors else None)
+            _safe_discord_notify("notify_job_finished", "upload_drive", "upload_drive", last_c_label, up_status, up_summary, agg_errors[0] if agg_errors else None)
+
             broadcast_sync({
                 "type": "gdrive_upload_completed",
                 "card_path": eval_path,
@@ -2607,6 +2865,8 @@ def _start_upload_queue_worker(first_item: Dict[str, Any]):
             })
         except Exception as e:
             add_log("ERROR", f"Google Drive upload task failed: {e}")
+            _record_completed_job("upload_drive", last_c_label, "error", "", str(e))
+            _safe_discord_notify("notify_job_finished", "upload_drive", "upload_drive", last_c_label, "error", "", str(e))
             broadcast_sync({"type": "gdrive_upload_error", "error": str(e)})
             broadcast_sync({"type": "gdrive_upload_queue_updated", "queue": []})
         finally:
@@ -3023,6 +3283,34 @@ def mock_generate():
 @app.get("/api/logs")
 def get_logs():
     return {"logs": get_recent_logs(50)}
+
+
+@app.get("/api/remote/info")
+def get_remote_info():
+    """Returns local configuration and live status of the read-only Tailscale monitor."""
+    return remote_monitor.get_info()
+
+
+@app.post("/api/remote/regenerate-token")
+def regenerate_remote_token_endpoint():
+    """Rotates the persistent read-only remote status token (localhost only)."""
+    regenerate_remote_status_token()
+    add_log("INFO", "Regenerated read-only Remote Status Token.")
+    return remote_monitor.get_info()
+
+
+@app.post("/api/remote/test-discord")
+def test_discord_endpoint(payload: Optional[TestDiscordRequest] = None):
+    """Sends a test embed to verify Discord Webhook notifications (localhost only)."""
+    wh_url = (payload.webhook_url if (payload and payload.webhook_url is not None) else get_setting("discord_webhook_url", "")) or ""
+    uid = (payload.mention_user_id if (payload and payload.mention_user_id is not None) else get_setting("discord_mention_user_id", "")) or ""
+    try:
+        ok, msg = send_test_discord_notification(wh_url, uid)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not ok:
+        raise HTTPException(status_code=502, detail=msg)
+    return {"success": True, "message": msg}
 
 
 # ----------------- Production Static Frontend + Token Injection ----------------- #

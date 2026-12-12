@@ -33,6 +33,8 @@ hiddenimports = [
     "volume_detector",
     "thumbnail_service",
     "folder_picker",
+    "remote_monitor",
+    "discord_notifier",
     "main",
     "pystray",
     "pystray._win32",

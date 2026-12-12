@@ -20,14 +20,22 @@ import {
   Zap,
   Database,
   Upload,
+  Smartphone,
+  Copy,
+  Check,
+  Send,
+  Eye,
+  EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
-import { apiPost, ApiError } from '../api/client';
+import { apiGet, apiPost, ApiError } from '../api/client';
 import type {
   AppSettings,
   BrowseFolderResponse,
   DriveInfo,
   GDriveStatus,
   MatchingStrictness,
+  RemoteMonitorInfo,
   SmartDeleteSourceMode,
 } from '../types';
 
@@ -150,6 +158,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [cleanLowresPreviews, setCleanLowresPreviews] = useState(true);
   const [perCameraRouting, setPerCameraRouting] = useState(false);
 
+  const [remoteMonitorEnabled, setRemoteMonitorEnabled] = useState(false);
+  const [remoteMonitorPort, setRemoteMonitorPort] = useState('8765');
+  const [remoteInfo, setRemoteInfo] = useState<RemoteMonitorInfo | null>(null);
+  const [discordNotifyEnabled, setDiscordNotifyEnabled] = useState(false);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
+  const [discordMentionUserId, setDiscordMentionUserId] = useState('');
+  const [showWebhookUrl, setShowWebhookUrl] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [isRegeneratingToken, setIsRegeneratingToken] = useState(false);
+  const [isTestingDiscord, setIsTestingDiscord] = useState(false);
+  const [discordTestFeedback, setDiscordTestFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
@@ -204,16 +224,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setLocalCacheMinFreeGb(src.local_cache_min_free_gb || '15');
     setCleanLowresPreviews(src.clean_lowres_previews !== 'false');
     setPerCameraRouting(src.per_camera_routing === 'true');
+    setRemoteMonitorEnabled(src.remote_monitor_enabled === 'true');
+    setRemoteMonitorPort(src.remote_monitor_port || '8765');
+    setDiscordNotifyEnabled(src.discord_notify_enabled === 'true');
+    setDiscordWebhookUrl(src.discord_webhook_url || '');
+    setDiscordMentionUserId(src.discord_mention_user_id || '');
+    setDiscordTestFeedback(null);
+    setCopiedField(null);
     setSaveError(null);
+  }, []);
+
+  const fetchRemoteInfo = useCallback(async () => {
+    try {
+      const info = await apiGet<RemoteMonitorInfo>('/api/remote/info');
+      if (isMountedRef.current) {
+        setRemoteInfo(info);
+      }
+    } catch {
+      // Ignore transient errors when modal closes
+    }
   }, []);
 
   // Hydrate form state cleanly when modal opens so in-flight responses cannot clobber user edits
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       hydrateFromSettings(settings);
+      void fetchRemoteInfo();
     }
     wasOpenRef.current = isOpen;
-  }, [hydrateFromSettings, isOpen, settings]);
+  }, [fetchRemoteInfo, hydrateFromSettings, isOpen, settings]);
 
   const isModalBusy = isSaving || isBrowsingCfx || isBrowsingStaging || isBrowsingLocal || isAuthLoading;
 
@@ -655,6 +694,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         local_cache_min_free_gb: String(parsedMinGb),
         clean_lowres_previews: cleanLowresPreviews ? 'true' : 'false',
         per_camera_routing: perCameraRouting ? 'true' : 'false',
+        remote_monitor_enabled: remoteMonitorEnabled ? 'true' : 'false',
+        remote_monitor_port: String(Math.max(1024, Math.min(65535, Number.parseInt(remoteMonitorPort, 10) || 8765))),
+        discord_notify_enabled: discordNotifyEnabled ? 'true' : 'false',
+        discord_webhook_url: discordWebhookUrl.trim(),
+        discord_mention_user_id: discordMentionUserId.trim(),
       });
       onClose();
     } catch (err) {
@@ -690,6 +734,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!onGenerateMock) return;
     await onGenerateMock();
     onClose();
+  };
+
+  const handleCopyText = async (field: string, value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => {
+        if (isMountedRef.current) setCopiedField((prev) => (prev === field ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard may fail in constrained contexts
+    }
+  };
+
+  const handleToggleRemoteMonitor = async (enabled: boolean) => {
+    const prev = remoteMonitorEnabled;
+    setRemoteMonitorEnabled(enabled);
+    const parsedPort = Math.max(1024, Math.min(65535, Number.parseInt(remoteMonitorPort, 10) || 8765));
+    const ok = await persistPartial({
+      remote_monitor_enabled: enabled ? 'true' : 'false',
+      remote_monitor_port: String(parsedPort),
+    });
+    if (!ok && isMountedRef.current) {
+      setRemoteMonitorEnabled(prev);
+      return;
+    }
+    await fetchRemoteInfo();
+  };
+
+  const handleRegenerateRemoteToken = async () => {
+    setIsRegeneratingToken(true);
+    setSaveError(null);
+    try {
+      const info = await apiPost<RemoteMonitorInfo>('/api/remote/regenerate-token');
+      if (isMountedRef.current) {
+        setRemoteInfo(info);
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError || err instanceof Error ? err.message : 'Failed to regenerate remote token.';
+      if (isMountedRef.current) setSaveError(msg);
+    } finally {
+      if (isMountedRef.current) setIsRegeneratingToken(false);
+    }
+  };
+
+  const handleTestDiscord = async () => {
+    setIsTestingDiscord(true);
+    setDiscordTestFeedback(null);
+    setSaveError(null);
+    try {
+      const res = await apiPost<{ success: boolean; message: string }>('/api/remote/test-discord', {
+        webhook_url: discordWebhookUrl.trim(),
+        mention_user_id: discordMentionUserId.trim(),
+      });
+      if (isMountedRef.current) {
+        setDiscordTestFeedback({ ok: true, message: res.message || 'Test notification sent to Discord.' });
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError || err instanceof Error ? err.message : 'Discord test failed.';
+      if (isMountedRef.current) {
+        setDiscordTestFeedback({ ok: false, message: msg });
+      }
+    } finally {
+      if (isMountedRef.current) setIsTestingDiscord(false);
+    }
   };
 
   return (
@@ -1575,6 +1685,212 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </span>
                 </div>
               </label>
+            </div>
+          </div>
+
+          {/* Section 5b: Remote & Phone Monitoring (Tailscale & Discord) */}
+          <div className="space-y-3 p-4 bg-[#121214] border border-[#27272a] rounded">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs">
+                <Smartphone className="w-4 h-4 text-[#60a5fa]" />
+                <span>Remote &amp; Phone Monitoring</span>
+              </span>
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded bg-[#0b0b0c] border border-[#27272a] font-medium flex items-center space-x-1 ${
+                  remoteInfo?.running ? 'text-[#4cc38a]' : 'text-[#8e8e98]'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3" />
+                <span>
+                  {remoteInfo?.running
+                    ? `Read-Only: ${remoteInfo.bound_host}:${remoteInfo.port}`
+                    : remoteMonitorEnabled
+                    ? 'Starting...'
+                    : 'Stopped'}
+                </span>
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <label className="flex items-start space-x-3 cursor-pointer select-none flex-1 min-w-[220px]">
+                  <input
+                    type="checkbox"
+                    checked={remoteMonitorEnabled}
+                    onChange={(e) => void handleToggleRemoteMonitor(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded bg-[#0b0b0c] border-[#3f3f46] text-[#4cc38a] cursor-pointer"
+                  />
+                  <div>
+                    <span className="font-semibold text-[#ededed] block">
+                      Tailscale Phone Dashboard &amp; Bot Status API
+                    </span>
+                    <span className="text-[11px] text-[#8e8e98] block mt-0.5">
+                      Exposes a read-only live progress view over Tailscale. Deletes and settings remain strictly locked to localhost.
+                    </span>
+                  </div>
+                </label>
+
+                <div className="flex items-center space-x-2">
+                  <label htmlFor="remote-monitor-port" className="text-[11px] text-[#8e8e98]">
+                    Port:
+                  </label>
+                  <input
+                    id="remote-monitor-port"
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    value={remoteMonitorPort}
+                    onChange={(e) => setRemoteMonitorPort(e.target.value)}
+                    onBlur={() => {
+                      const clamped = Math.max(1024, Math.min(65535, Number.parseInt(remoteMonitorPort, 10) || 8765));
+                      setRemoteMonitorPort(String(clamped));
+                      void persistPartial({ remote_monitor_port: String(clamped) }).then(() => fetchRemoteInfo());
+                    }}
+                    className="w-20 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-2.5 py-1 text-xs font-mono text-[#ededed] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {remoteInfo?.last_error && (
+                <div className="text-[11px] text-[#d9a036] bg-[#0b0b0c] border border-[#27272a] rounded px-3 py-1.5">
+                  {remoteInfo.last_error}
+                </div>
+              )}
+
+              {remoteInfo && (
+                <div className="space-y-2 pl-7">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-[#8e8e98] block mb-1">
+                      Phone Bookmark URL (includes read-only token)
+                    </span>
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={remoteInfo.mobile_url}
+                        className="flex-1 bg-[#0b0b0c] border border-[#27272a] rounded px-3 py-1.5 text-[11px] font-mono text-[#ededed] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyText('mobile_url', remoteInfo.mobile_url)}
+                        className="px-2.5 py-1.5 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#3f3f46] text-xs text-[#ededed] flex items-center space-x-1 transition-colors cursor-pointer"
+                        title="Copy Phone URL"
+                      >
+                        {copiedField === 'mobile_url' ? (
+                          <Check className="w-3.5 h-3.5 text-[#4cc38a]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-[#8e8e98]" />
+                        )}
+                        <span>{copiedField === 'mobile_url' ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center space-x-2 text-[#8e8e98] font-mono">
+                      <span>Status Token:</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyText('token', remoteInfo.token)}
+                        className="px-2 py-0.5 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] text-[#ededed] flex items-center space-x-1 cursor-pointer"
+                        title="Copy Remote Status Token for Discord bot"
+                      >
+                        <span>{remoteInfo.token ? `${remoteInfo.token.slice(0, 8)}...` : '—'}</span>
+                        {copiedField === 'token' ? (
+                          <Check className="w-3 h-3 text-[#4cc38a]" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-[#8e8e98]" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isRegeneratingToken}
+                      onClick={() => void handleRegenerateRemoteToken()}
+                      className="px-2.5 py-1 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#3f3f46] text-[11px] text-[#ededed] flex items-center space-x-1 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isRegeneratingToken ? 'animate-spin' : ''}`} />
+                      <span>Regenerate Token</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[#27272a] space-y-2.5">
+              <label className="flex items-start space-x-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={discordNotifyEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setDiscordNotifyEnabled(checked);
+                    void persistPartial({ discord_notify_enabled: checked ? 'true' : 'false' });
+                  }}
+                  className="w-4 h-4 mt-0.5 rounded bg-[#0b0b0c] border-[#3f3f46] text-[#a78bfa] cursor-pointer"
+                />
+                <div>
+                  <span className="font-semibold text-[#ededed] block">
+                    Discord Live-Editing Progress Embeds
+                  </span>
+                  <span className="text-[11px] text-[#8e8e98] block mt-0.5">
+                    Posts one Discord embed per transfer and edits it live with speed, %, and ETA until finished.
+                  </span>
+                </div>
+              </label>
+
+              <div className="space-y-2 pl-7">
+                <div className="flex items-center space-x-2">
+                  <input
+                    type={showWebhookUrl ? 'text' : 'password'}
+                    value={discordWebhookUrl}
+                    onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+                    onBlur={() => void persistPartial({ discord_webhook_url: discordWebhookUrl.trim() })}
+                    placeholder="https://discord.com/api/webhooks/..."
+                    aria-label="Discord Webhook URL"
+                    className="flex-1 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3 py-1.5 text-xs font-mono text-[#ededed] placeholder-[#71717a] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowWebhookUrl((s) => !s)}
+                    className="p-1.5 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] text-[#8e8e98] hover:text-[#ededed] cursor-pointer"
+                    title={showWebhookUrl ? 'Hide Webhook URL' : 'Show Webhook URL'}
+                  >
+                    {showWebhookUrl ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={discordMentionUserId}
+                    onChange={(e) => setDiscordMentionUserId(e.target.value)}
+                    onBlur={() => void persistPartial({ discord_mention_user_id: discordMentionUserId.trim() })}
+                    placeholder="Optional Discord User ID to ping on finish (e.g. 123456789012345678)"
+                    aria-label="Discord Mention User ID"
+                    className="flex-1 min-w-[210px] bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3 py-1.5 text-xs font-mono text-[#ededed] placeholder-[#71717a] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={isTestingDiscord || !discordWebhookUrl.trim()}
+                    onClick={() => void handleTestDiscord()}
+                    className="px-3 py-1.5 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#a78bfa] text-xs font-medium text-[#ededed] flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {isTestingDiscord ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#a78bfa]" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5 text-[#a78bfa]" />
+                    )}
+                    <span>{isTestingDiscord ? 'Sending...' : 'Send Test Embed'}</span>
+                  </button>
+                </div>
+
+                {discordTestFeedback && (
+                  <p className={`text-[11px] ${discordTestFeedback.ok ? 'text-[#4cc38a]' : 'text-[#e05a47]'}`}>
+                    {discordTestFeedback.message}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 

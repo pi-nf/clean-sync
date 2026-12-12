@@ -92,6 +92,12 @@ export interface AppSettings {
   local_cache_min_free_gb?: string;
   clean_lowres_previews?: string;
   per_camera_routing?: string;
+  remote_monitor_enabled?: string;
+  remote_monitor_port?: string;
+  remote_status_token?: string;
+  discord_notify_enabled?: string;
+  discord_webhook_url?: string;
+  discord_mention_user_id?: string;
   last_scan_time?: string;
   local_folder_counts?: Record<string, number>;
   gdrive_folder_counts?: Record<string, number>;
@@ -345,6 +351,18 @@ export interface MockGenerateResponse {
 
 export interface BrowseFolderResponse {
   path: string | null;
+}
+
+export interface RemoteMonitorInfo {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  bound_host: string;
+  tailscale_ip: string;
+  token: string;
+  api_url: string;
+  mobile_url: string;
+  last_error?: string | null;
 }
 
 // ----------------- WebSocket Discriminated Union ----------------- //
