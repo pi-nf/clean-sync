@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
-import { ApiError, apiDelete, apiGet, apiPost } from '../api/client';
+import { ApiError, apiDelete, apiGet, apiPost, getAppToken } from '../api/client';
 import { useBackendSocket } from './useBackendSocket';
 import { formatBytes } from '../utils/formatters';
 import { needsCloudUpload, needsLocalCopy } from '../utils/fileFilters';
@@ -28,6 +28,7 @@ import type {
   PreviewStats,
   ProgressJobType,
   ProgressState,
+  ReceiptsApiResponse,
   SettingsApiResponse,
   SmartDeleteSourceMode,
   SmartUploadResponse,
@@ -39,6 +40,7 @@ import type {
   ToastVariant,
   UploadQueueActionResponse,
   UploadQueueItem,
+  VerificationReceipt,
 } from '../types';
 
 export interface ProgressStore {
@@ -264,6 +266,7 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
   const [gdriveFolderCounts, setGdriveFolderCounts] = useState<Record<string, number>>({});
   const [matchingStrictness, setMatchingStrictness] = useState<MatchingStrictness>('filename_only');
   const [logs, setLogs] = useState<LogItem[]>([]);
+  const [receipts, setReceipts] = useState<VerificationReceipt[]>([]);
 
   // Background Operation Flags
   const [isScanning, setIsScanningState] = useState<boolean>(false);
@@ -658,6 +661,15 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
       setLogs(data.logs || []);
     } catch (err) {
       console.error('Error fetching logs:', err);
+    }
+  }, []);
+
+  const fetchReceipts = useCallback(async () => {
+    try {
+      const data = await apiGet<ReceiptsApiResponse>('/api/receipts');
+      setReceipts(data.receipts || []);
+    } catch (err) {
+      console.error('Error fetching receipts:', err);
     }
   }, []);
 
@@ -2443,6 +2455,40 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
     }
   }, [fetchGDriveStatus, pushToast, reportError]);
 
+  const handleOpenReceiptsFolder = useCallback(async () => {
+    try {
+      await apiPost<{ success: boolean; path?: string }>('/api/receipts/open-folder', {});
+    } catch (err) {
+      reportError(err, 'Could Not Open Receipts Folder');
+    }
+  }, [reportError]);
+
+  const handleDownloadReceipt = useCallback(
+    async (filename: string) => {
+      try {
+        const res = await fetch(`/api/receipts/${encodeURIComponent(filename)}`, {
+          method: 'GET',
+          headers: { 'X-App-Token': getAppToken() },
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} downloading verification receipt`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        reportError(err, 'Failed to Download Receipt CSV');
+      }
+    },
+    [reportError]
+  );
+
   const isExclusiveJobRunning =
     isScanning ||
     isIndexingCloud ||
@@ -2501,6 +2547,7 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
     gdriveFolderCounts,
     matchingStrictness,
     logs,
+    receipts,
     toasts,
     progressStore,
     isScanning,
@@ -2526,6 +2573,7 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
     dismissToast,
     pushToast,
     fetchLogs,
+    fetchReceipts,
     fetchLocalSaveStorage,
     handleScanCard,
     handleCopyNewToLocal,
@@ -2538,6 +2586,8 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
     handleConnectGDrive,
     handleDisconnectGDrive,
     handleImportCredentials,
+    handleOpenReceiptsFolder,
+    handleDownloadReceipt,
     handleRefreshCloudIndex,
     handleScanLocalBackup,
     handleGenerateMock,

@@ -148,6 +148,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localCacheMode, setLocalCacheMode] = useState(false);
   const [localCacheMinFreeGb, setLocalCacheMinFreeGb] = useState('15');
   const [cleanLowresPreviews, setCleanLowresPreviews] = useState(true);
+  const [perCameraRouting, setPerCameraRouting] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -202,6 +203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setLocalCacheMode(src.local_cache_mode === 'true');
     setLocalCacheMinFreeGb(src.local_cache_min_free_gb || '15');
     setCleanLowresPreviews(src.clean_lowres_previews !== 'false');
+    setPerCameraRouting(src.per_camera_routing === 'true');
     setSaveError(null);
   }, []);
 
@@ -652,6 +654,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         local_cache_mode: localCacheMode ? 'true' : 'false',
         local_cache_min_free_gb: String(parsedMinGb),
         clean_lowres_previews: cleanLowresPreviews ? 'true' : 'false',
+        per_camera_routing: perCameraRouting ? 'true' : 'false',
       });
       onClose();
     } catch (err) {
@@ -1550,6 +1553,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </span>
                   <span className="text-[11px] text-[#8e8e98] block mt-0.5">
                     Deletes companion low-resolution preview files when original recordings are deleted after backup (never touches original MP4/WAV/RAW files).
+                  </span>
+                </div>
+              </label>
+
+              <label className="flex items-start space-x-3 cursor-pointer pt-1 select-none">
+                <input
+                  type="checkbox"
+                  checked={perCameraRouting}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setPerCameraRouting(checked);
+                    void persistPartial({ per_camera_routing: checked ? 'true' : 'false' });
+                  }}
+                  className="w-4 h-4 mt-0.5 rounded bg-[#0b0b0c] border-[#3f3f46] text-[#ededed] cursor-pointer"
+                />
+                <div>
+                  <span className="font-semibold text-[#ededed] block">
+                    Per-Camera Subfolder Routing (Local &amp; Google Drive)
+                  </span>
+                  <span className="text-[11px] text-[#8e8e98] block mt-0.5">
+                    Automatically isolates each card/device into its own named subfolder (e.g. OsmoNano, Canon_Camera) when copying locally and uploading to Google Drive.
                   </span>
                 </div>
               </label>

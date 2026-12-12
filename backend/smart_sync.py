@@ -58,6 +58,11 @@ try:
         validate_card_path_against_backups,
         validate_staging_path,
     )
+    from .camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+    )
+    from .receipts import write_verification_receipt
 except ImportError:
     from database import (
         add_log,
@@ -98,6 +103,11 @@ except ImportError:
         validate_card_path_against_backups,
         validate_staging_path,
     )
+    from camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+    )
+    from receipts import write_verification_receipt
 
 
 # ----------------- Shared In-Use Local Path Registry ----------------- #
@@ -668,6 +678,9 @@ def run_smart_sync(
     cache_evicted_bytes = 0
     errors: List[str] = []
     pinned_paths: set[str] = set()
+    route_sub = resolve_camera_route_name(cp, source_label) if is_per_camera_routing_enabled() else ""
+    receipt_label = source_label or resolve_camera_route_name(cp)
+    receipt_rows_by_rel: Dict[str, Dict[str, Any]] = {}
 
     upload_cond = threading.Condition()
     pending_upload_rel_queue: deque[str] = deque()
@@ -782,6 +795,7 @@ def run_smart_sync(
                 progress_callback=_upload_cb,
                 cancel_event=cancel_event,
                 graceful_stop_event=graceful_stop_event,
+                camera_subfolder=route_sub,
             )
 
             with state_lock:
@@ -795,6 +809,21 @@ def run_smart_sync(
                 normalize_rel_path(r.get("rel_path", "")).lower(): r
                 for r in get_card_files_list(card_path=cp)
             }
+            with state_lock:
+                for rel in batch_rels:
+                    rk = normalize_rel_path(rel).lower()
+                    row = post_rows.get(rk) or fresh_rows.get(rk) or row_by_rel.get(rk)
+                    if row and row.get("gdrive_status") == "MATCHED":
+                        rec = receipt_rows_by_rel.setdefault(rk, {
+                            "filename": row.get("filename") or os.path.basename(rel),
+                            "rel_path": rel,
+                            "file_size": row.get("file_size") or 0,
+                            "local_path": row.get("local_path") or "",
+                            "local_md5": row.get("local_md5") or row.get("md5") or "",
+                        })
+                        rec["gdrive_id"] = row.get("gdrive_id") or ""
+                        rec["gdrive_md5"] = row.get("gdrive_md5") or ""
+                        rec["status"] = "dual_backed_up" if rec.get("local_path") else "cloud_backed_up"
 
             if delete_source_mode == "cloud_verified" and not (cancel_event and cancel_event.is_set()):
                 with verifier_factory() as verifier:
@@ -826,6 +855,8 @@ def run_smart_sync(
                                 source_freed_bytes += m_freed
                                 previews_deleted_count += p_del
                                 previews_freed_bytes += p_freed
+                                if rk in receipt_rows_by_rel:
+                                    receipt_rows_by_rel[rk]["status"] = "dual_backed_up_and_source_freed"
                         elif del_err:
                             with state_lock:
                                 errors.append(del_err)
@@ -948,6 +979,7 @@ def run_smart_sync(
                 cancel_event=cancel_event,
                 graceful_stop_event=graceful_stop_event,
                 allow_backup_overlap=allow_backup_overlap,
+                camera_subfolder=route_sub,
             )
 
             with state_lock:
@@ -971,6 +1003,18 @@ def run_smart_sync(
                 pin_local_path(loc_p)
                 with state_lock:
                     pinned_paths.add(normalize_abs_key(loc_p).lower())
+                    rk_cur = rel_path.lower()
+                    receipt_rows_by_rel.setdefault(rk_cur, {
+                        "filename": fname,
+                        "rel_path": rel_path,
+                        "file_size": row_after.get("file_size") or src_size,
+                        "local_path": loc_p,
+                        "local_md5": row_after.get("local_md5") or row_after.get("md5") or "",
+                        "gdrive_id": row_after.get("gdrive_id") or "",
+                        "gdrive_md5": row_after.get("gdrive_md5") or "",
+                        "status": "local_copied",
+                        "notes": f"routed:{route_sub}" if route_sub else "",
+                    })
 
                 # Delete source file FIRST if after_local_copy is selected so card space is freed
                 # immediately before the slow cloud upload runs from the pinned local copy.
@@ -995,6 +1039,9 @@ def run_smart_sync(
                                 source_freed_bytes += m_freed
                                 previews_deleted_count += p_del
                                 previews_freed_bytes += p_freed
+                                rk_cur = rel_path.lower()
+                                if rk_cur in receipt_rows_by_rel:
+                                    receipt_rows_by_rel[rk_cur]["notes"] = "source_freed_after_local_copy"
                         elif del_err:
                             with state_lock:
                                 errors.append(del_err)
@@ -1040,6 +1087,19 @@ def run_smart_sync(
         f"cache_evicted={cache_evicted_count}.",
     )
 
+    receipt_meta = None
+    if receipt_rows_by_rel:
+        try:
+            receipt_meta = write_verification_receipt(
+                action="smart_upload",
+                source_path=cp,
+                source_label=receipt_label,
+                records=list(receipt_rows_by_rel.values()),
+                extra_local_dir=target_local_dir,
+            )
+        except Exception as rec_exc:
+            add_log("WARNING", f"Could not write Smart Upload verification receipt: {rec_exc}")
+
     return {
         "copied_count": copied_count,
         "uploaded_count": uploaded_count,
@@ -1053,4 +1113,5 @@ def run_smart_sync(
         "total_bytes": total_bytes,
         "errors": errors,
         "cancelled": was_cancelled,
+        "receipt": receipt_meta,
     }

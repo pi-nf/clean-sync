@@ -15,12 +15,13 @@ Never recurse into or list these directories:
 
 ## Architecture & Key Files
 - **Desktop Packaging (Root)**:
-  - `desktop_app.py` — `pywebview` Studio Black desktop host + embedded `uvicorn` on dynamic free port + `--smoke-test`.
+  - `desktop_app.py` — `pywebview` Studio Black desktop host + `pystray` system tray + `TaskbarProgress` overlay + embedded `uvicorn` + `--smoke-test`.
   - `clean_sync.spec` — PyInstaller one-file spec (`dist/CleanSync.exe`).
   - `generate_icon.py`, `build.ps1`, `install.ps1`, `Launch Clean Sync.bat`.
 - **Backend (FastAPI + SQLite + Drive API)** in `backend/`:
   - `app_paths.py` — Frozen vs source path resolution (`%LOCALAPPDATA%\CleanSync` or `CleanSync_data` with `portable.txt`).
-  - `power_manager.py` — Windows execution-state wake lock refcount during transfers.
+  - `power_manager.py` & `taskbar_progress.py` — Windows sleep wake-lock refcount & `ITaskbarList3` COM taskbar progress wrapper.
+  - `camera_routing.py` & `receipts.py` — Safe per-camera subfolder resolution & CSV checksum verification manifests (`receipts/`).
   - `main.py` — Auth middleware (`X-App-Token`, Host/Origin, `/ws?token=`), multi-source `JobManager`, endpoints, lifespan auto-scan.
   - `smart_sync.py` — `pin_local_path`, `evict_cloud_verified_local_cache`, single-file verified deletion, pipelined `run_smart_sync`.
   - `scanner.py` — `SUPPORTED_EXTENSIONS`, card/local scanning, atomic `.part` copy, verified card deletion, DJI `.LRF`/`.LRV`/`.THM`/`.SCR` preview scan & cleanup.

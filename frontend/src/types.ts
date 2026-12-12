@@ -91,6 +91,7 @@ export interface AppSettings {
   local_cache_mode?: string;
   local_cache_min_free_gb?: string;
   clean_lowres_previews?: string;
+  per_camera_routing?: string;
   last_scan_time?: string;
   local_folder_counts?: Record<string, number>;
   gdrive_folder_counts?: Record<string, number>;
@@ -313,6 +314,19 @@ export interface CleanPreviewsResponse {
   result: { deleted_count: number; freed_bytes: number; errors: string[] };
   preview_stats?: PreviewStats | null;
   drive_info?: DriveInfo | null;
+}
+
+export interface VerificationReceipt {
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+  row_count: number;
+  action: string;
+  source_label: string;
+}
+
+export interface ReceiptsApiResponse {
+  receipts: VerificationReceipt[];
 }
 
 export interface GDriveAuthResponse {

@@ -100,6 +100,7 @@ export function App() {
     gdriveFolderCounts,
     matchingStrictness,
     logs,
+    receipts,
     toasts,
     progressStore,
     isScanning,
@@ -125,6 +126,7 @@ export function App() {
     dismissToast,
     pushToast,
     fetchLogs,
+    fetchReceipts,
     fetchLocalSaveStorage,
     handleScanCard,
     handleCopyNewToLocal,
@@ -137,6 +139,8 @@ export function App() {
     handleConnectGDrive,
     handleDisconnectGDrive,
     handleImportCredentials,
+    handleOpenReceiptsFolder,
+    handleDownloadReceipt,
     handleRefreshCloudIndex,
     handleScanLocalBackup,
     handleGenerateMock,
@@ -256,8 +260,9 @@ export function App() {
 
   const handleOpenLogs = useCallback(() => {
     void fetchLogs();
+    void fetchReceipts();
     setIsLogsOpen(true);
-  }, [fetchLogs]);
+  }, [fetchLogs, fetchReceipts]);
 
   const handleCloseLogs = useCallback(() => {
     setIsLogsOpen(false);
@@ -1063,6 +1068,10 @@ export function App() {
         onClose={handleCloseLogs}
         logs={logs}
         onRefresh={fetchLogs}
+        receipts={receipts}
+        onRefreshReceipts={fetchReceipts}
+        onDownloadReceipt={handleDownloadReceipt}
+        onOpenReceiptsFolder={handleOpenReceiptsFolder}
       />
     </div>
   );

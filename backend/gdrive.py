@@ -66,8 +66,20 @@ except ImportError:
 
 try:
     from .app_paths import get_data_dir
+    from .camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+        sanitize_route_segment,
+    )
+    from .receipts import write_verification_receipt
 except ImportError:
     from app_paths import get_data_dir
+    from camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+        sanitize_route_segment,
+    )
+    from receipts import write_verification_receipt
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _DATA_DIR = get_data_dir()
@@ -249,6 +261,42 @@ def _execute_drive_request_with_backoff(request_builder: Callable[[], Any], max_
                 time.sleep(delay)
                 continue
             raise err
+
+
+def _get_or_create_child_folder(service: Any, parent_id: str, folder_name: str) -> str:
+    """Find or create a non-trashed subfolder named ``folder_name`` under ``parent_id``."""
+    safe_name = sanitize_route_segment(folder_name)
+    if not safe_name or not parent_id:
+        return parent_id
+    escaped_name = _escape_drive_query_literal(safe_name)
+    escaped_parent = _escape_drive_query_literal(parent_id)
+    q = (
+        f"'{escaped_parent}' in parents "
+        f"and name = '{escaped_name}' "
+        "and mimeType = 'application/vnd.google-apps.folder' "
+        "and trashed = false"
+    )
+    res = _execute_drive_request_with_backoff(
+        lambda: service.files().list(
+            q=q,
+            fields="files(id, name)",
+            supportsAllDrives=True,
+            includeItemsFromAllDrives=True,
+        )
+    )
+    existing = res.get("files", [])
+    if existing:
+        return existing[0]["id"]
+    meta = {
+        "name": safe_name,
+        "mimeType": "application/vnd.google-apps.folder",
+        "parents": [parent_id],
+    }
+    created = _execute_drive_request_with_backoff(
+        lambda: service.files().create(body=meta, fields="id", supportsAllDrives=True)
+    )
+    cid = created.get("id")
+    return cid or parent_id
 
 
 def get_media_mimetype(filename: str) -> str:
@@ -1238,6 +1286,7 @@ def upload_files_to_gdrive(
     progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_event: Optional[threading.Event] = None,
     graceful_stop_event: Optional[threading.Event] = None,
+    camera_subfolder: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     High-Speed Concurrent Google Drive Uploader.
@@ -1317,6 +1366,21 @@ def upload_files_to_gdrive(
 
         if not target_folder_id:
             raise RuntimeError("No Google Drive destination folder configured. Please select one in Settings.")
+
+        if camera_subfolder is not None:
+            route_sub = sanitize_route_segment(camera_subfolder)
+        elif is_per_camera_routing_enabled():
+            route_sub = resolve_camera_route_name(card_path)
+        else:
+            route_sub = ""
+        if route_sub:
+            try:
+                target_folder_id = _get_or_create_child_folder(service, target_folder_id, route_sub)
+                add_log("INFO", f"Routing Google Drive upload to camera subfolder '{route_sub}' ({target_folder_id}).")
+            except Exception as route_exc:
+                add_log("WARNING", f"Could not create/select Drive camera subfolder '{route_sub}': {route_exc}")
+        receipt_label = route_sub or resolve_camera_route_name(card_path)
+        receipt_records: List[Dict[str, Any]] = []
 
         # 2. Candidate Files Selection (strictly scoped to active card_path, no bare-filename or widen fallback)
         card_files = get_card_files_list(card_path=card_path)
@@ -1867,6 +1931,17 @@ def upload_files_to_gdrive(
                             already_matched_bytes += actual_size
                             completed_files_set.add(pkey)
                             file_uploaded_bytes[pkey] = actual_size
+                            receipt_records.append({
+                                "filename": fname,
+                                "rel_path": item_data["rel_path"],
+                                "file_size": actual_size,
+                                "local_path": item_data.get("local_path") or "",
+                                "local_md5": item_data.get("local_md5") or src_md5 or "",
+                                "gdrive_id": drive_id or "",
+                                "gdrive_md5": drive_md5 or "",
+                                "status": "verified_existing_cloud",
+                                "notes": "md5_matched_before_upload",
+                            })
                         emit_progress(force=True)
                         return
 
@@ -1909,6 +1984,17 @@ def upload_files_to_gdrive(
                         completed_stream_count += 1
                         completed_files_set.add(pkey)
                         file_uploaded_bytes[pkey] = actual_size
+                        receipt_records.append({
+                            "filename": fname,
+                            "rel_path": item_data["rel_path"],
+                            "file_size": actual_size,
+                            "local_path": item_data.get("local_path") or (source_path if source_path != card_candidate else ""),
+                            "local_md5": item_data.get("local_md5") or streamed_md5,
+                            "gdrive_id": drive_id or "",
+                            "gdrive_md5": resp_md5,
+                            "status": "uploaded_to_drive",
+                            "notes": f"routed:{route_sub}" if route_sub else "",
+                        })
 
                 def _initiate_resumable_session(max_init_attempts: int = 4) -> str:
                     init_url = (
@@ -2541,6 +2627,19 @@ def upload_files_to_gdrive(
         add_log("INFO", f"Google Drive upload stopped by user: {uploaded_count}/{total_files} files completed.")
     else:
         add_log("INFO", f"Google Drive high-speed upload finished: {uploaded_count}/{total_files} files completed at avg {final_speed} MB/s.")
+
+    receipt_meta = None
+    if receipt_records:
+        try:
+            receipt_meta = write_verification_receipt(
+                action="gdrive_upload",
+                source_path=card_path,
+                source_label=receipt_label,
+                records=receipt_records,
+            )
+        except Exception as rec_exc:
+            add_log("WARNING", f"Could not write Google Drive upload receipt: {rec_exc}")
+
     return {
         "uploaded_count": uploaded_count,
         "total_files": total_files,
@@ -2548,4 +2647,5 @@ def upload_files_to_gdrive(
         "total_bytes": total_bytes,
         "errors": errors,
         "cancelled": was_cancelled,
+        "receipt": receipt_meta,
     }

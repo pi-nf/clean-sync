@@ -16,6 +16,9 @@ Minimalist Studio Black & Graphite camera media offload, verification, and dual-
 - **DJI Osmo / Camera Card Care**:
   - **Low-Res Preview Cleanup**: Automatically deletes paired DJI `.LRF`, `.LRV`, and `MISC/THM/<folder>/*.THM|.SCR` previews when backed-up recordings are removed, plus an on-demand **Clean Previews** action for orphaned previews — without ever touching originals (`.MP4`, `.WAV`, RAW, photos).
   - **Release / Eject Button**: Stops background drive polling and avoids holding card file handles during cloud uploads so Windows/cameras can format or unmount cleanly.
+- **Per-Camera Routing Rules**: Optional setting (`Settings → Per-Camera Subfolder Routing`) to isolate each source into its own folder (e.g. `OsmoNano`, `Canon_Camera`) both locally and inside Google Drive.
+- **Checksum Verification Receipts (CSV)**: Writes an immutable CSV audit manifest (`timestamp`, `action`, `source`, `filename`, `rel_path`, `file_size`, `local_path`, `local_md5`, `gdrive_id`, `gdrive_md5`, `status`) after every offload, Smart Upload, or deletion — downloadable inside **Logs → Receipts**.
+- **System Tray & Windows Taskbar Progress**: Closing the desktop window keeps active transfers alive in the Windows system tray and displays aggregate transfer progress on the Windows taskbar icon (`ITaskbarList3`).
 - **Zero-Data-Loss Deletion & Integrity Verification**:
   - Uses non-destructive Google Drive OAuth scopes (`drive.metadata.readonly` + `drive.file`).
   - Enforces live cryptographic MD5 + byte-size + TOCTOU re-checks before deleting any source file or evicting any local cache entry.

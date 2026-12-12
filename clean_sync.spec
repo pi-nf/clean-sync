@@ -23,6 +23,9 @@ binaries = list(webview_binaries)
 hiddenimports = [
     "app_paths",
     "power_manager",
+    "camera_routing",
+    "receipts",
+    "taskbar_progress",
     "smart_sync",
     "scanner",
     "gdrive",
@@ -31,6 +34,8 @@ hiddenimports = [
     "thumbnail_service",
     "folder_picker",
     "main",
+    "pystray",
+    "pystray._win32",
     "uvicorn.logging",
     "uvicorn.loops",
     "uvicorn.loops.auto",

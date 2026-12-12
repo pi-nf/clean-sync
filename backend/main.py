@@ -127,6 +127,11 @@ try:
         unpin_local_path,
         run_smart_sync,
     )
+    from .receipts import (
+        get_receipts_dir,
+        list_receipts,
+        resolve_receipt_path,
+    )
     from .mock_generator import generate_mock_environment
 except ImportError:
     from database import (
@@ -208,6 +213,11 @@ except ImportError:
         pin_local_path,
         unpin_local_path,
         run_smart_sync,
+    )
+    from receipts import (
+        get_receipts_dir,
+        list_receipts,
+        resolve_receipt_path,
     )
     from mock_generator import generate_mock_environment
 
@@ -1183,6 +1193,7 @@ class SettingsUpdate(BaseModel):
     local_cache_mode: Optional[Union[str, bool]] = None
     local_cache_min_free_gb: Optional[Union[str, int, float]] = None
     clean_lowres_previews: Optional[Union[str, bool]] = None
+    per_camera_routing: Optional[Union[str, bool]] = None
 
 
 class ScanRequest(BaseModel):
@@ -1277,12 +1288,27 @@ async def websocket_endpoint(websocket: WebSocket):
 @app.get("/api/status")
 def get_status():
     job = job_manager.get_status()
+    active_jobs = job_manager.get_active_jobs()
+    transfer_pcts: List[float] = []
+    has_active_transfers = False
+    for aj in active_jobs:
+        if aj.get("type") in ("copy", "smart_sync", "upload_drive", "delete"):
+            has_active_transfers = True
+        lp = aj.get("last_progress")
+        if isinstance(lp, dict) and lp.get("percent") is not None:
+            try:
+                transfer_pcts.append(min(100.0, max(0.0, float(lp["percent"]))))
+            except (TypeError, ValueError):
+                pass
+    aggregate_percent = round(sum(transfer_pcts) / len(transfer_pcts), 1) if transfer_pcts else None
     return {
         "busy": job_manager.is_active(),
         "is_scanning": job_manager.is_scanning(),
         "active_job": job,
-        "active_jobs": job_manager.get_active_jobs(),
+        "active_jobs": active_jobs,
         "upload_queue": job_manager.get_upload_queue(),
+        "has_active_transfers": has_active_transfers,
+        "aggregate_percent": aggregate_percent,
     }
 
 
@@ -1563,6 +1589,9 @@ def update_settings(payload: SettingsUpdate):
 
     if payload.clean_lowres_previews is not None:
         set_setting("clean_lowres_previews", "false" if str(payload.clean_lowres_previews).lower() == "false" else "true")
+
+    if payload.per_camera_routing is not None:
+        set_setting("per_camera_routing", "true" if str(payload.per_camera_routing).lower() == "true" else "false")
 
     # 6. Handle matching_strictness updates
     matching_changed = False
@@ -2376,6 +2405,40 @@ def action_clean_previews(payload: Optional[CleanPreviewsRequest] = None):
         "preview_stats": updated_preview_stats,
         "drive_info": updated_drive,
     }
+
+
+@app.get("/api/receipts")
+def api_list_receipts(limit: int = 50):
+    """List saved verification receipt CSV manifests."""
+    return {"receipts": list_receipts(limit=min(200, max(1, limit)))}
+
+
+@app.post("/api/receipts/open-folder")
+def api_open_receipts_folder():
+    """Open the verification receipts folder in Windows File Explorer."""
+    rdir = get_receipts_dir()
+    try:
+        if sys.platform == "win32":
+            os.startfile(rdir)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", rdir])
+        else:
+            subprocess.Popen(["xdg-open", rdir])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not open receipts folder: {exc}")
+    return {"success": True, "path": rdir}
+
+
+@app.get("/api/receipts/{filename}")
+def api_download_receipt(filename: str):
+    """Download a single verification receipt CSV file."""
+    try:
+        resolved = resolve_receipt_path(filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Verification receipt not found.")
+    return FileResponse(resolved, media_type="text/csv", filename=os.path.basename(resolved))
 
 
 def _resolve_and_validate_upload_target(requested_card_path: Optional[str]) -> Tuple[str, bool, str]:

@@ -47,6 +47,12 @@ try:
     )
     from .volume_detector import validate_card_path_against_backups, validate_staging_path, is_drive_local_backup
     from .gdrive import verify_gdrive_file_live, GDriveLiveVerifier
+    from .camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+        sanitize_route_segment,
+    )
+    from .receipts import write_verification_receipt
 except ImportError:
     from database import (
         upsert_local_file,
@@ -78,6 +84,12 @@ except ImportError:
     )
     from volume_detector import validate_card_path_against_backups, validate_staging_path, is_drive_local_backup
     from gdrive import verify_gdrive_file_live, GDriveLiveVerifier
+    from camera_routing import (
+        is_per_camera_routing_enabled,
+        resolve_camera_route_name,
+        sanitize_route_segment,
+    )
+    from receipts import write_verification_receipt
 
 _DEFAULT_VERIFY_GDRIVE_FILE_LIVE = verify_gdrive_file_live
 DELETE_VERIFY_WORKERS = 6
@@ -771,6 +783,7 @@ def copy_files_to_local(
     cancel_event: Optional[threading.Event] = None,
     graceful_stop_event: Optional[threading.Event] = None,
     allow_backup_overlap: bool = False,
+    camera_subfolder: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Atomically copies unbacked-up files from the CFexpress card or local folder to the designated local backup directory.
@@ -955,6 +968,15 @@ def copy_files_to_local(
     target_root = target_local_dir.rstrip("\\/") + os.sep
     real_card_path = resolve_real_path(card_path)
     real_target_dir = resolve_real_path(target_local_dir)
+    if camera_subfolder is not None:
+        route_sub = sanitize_route_segment(camera_subfolder)
+    elif is_per_camera_routing_enabled():
+        route_sub = resolve_camera_route_name(card_path)
+    else:
+        route_sub = ""
+    effective_target_root = os.path.join(target_root, route_sub) if route_sub else target_root
+    receipt_label = route_sub or resolve_camera_route_name(card_path)
+    receipt_records: List[Dict[str, Any]] = []
 
     try:
         for idx, item in enumerate(rows):
@@ -968,7 +990,7 @@ def copy_files_to_local(
 
             clean_rel_os = rel_path.replace("/", os.sep)
             src_abs = os.path.normpath(os.path.join(card_root, clean_rel_os))
-            dst_abs = os.path.normpath(os.path.join(target_root, clean_rel_os))
+            dst_abs = os.path.normpath(os.path.join(effective_target_root, clean_rel_os))
 
             if (
                 not is_path_within(src_abs, card_path)
@@ -1052,6 +1074,17 @@ def copy_files_to_local(
                             speed_records.append((time.time(), copied_bytes))
                         copied_count += 1
                         skipped_identical_count += 1
+                        receipt_records.append({
+                            "filename": os.path.basename(dst_abs),
+                            "rel_path": rel_path,
+                            "file_size": dst_stat.st_size,
+                            "local_path": dst_abs,
+                            "local_md5": known_src_md5 or "",
+                            "gdrive_id": item.get("gdrive_id") or "",
+                            "gdrive_md5": item.get("gdrive_md5") or "",
+                            "status": "verified_existing",
+                            "notes": "skipped_overwrite_identical_md5",
+                        })
                         add_log("INFO", f"Skipped overwrite for identical existing backup: {dst_abs}")
                         if updated_row and progress_callback:
                             progress_callback({"type": "file_status_updated", "file": updated_row})
@@ -1176,6 +1209,17 @@ def copy_files_to_local(
                     local_md5=streamed_md5,
                 )
                 copied_count += 1
+                receipt_records.append({
+                    "filename": os.path.basename(final_dst),
+                    "rel_path": rel_path,
+                    "file_size": dst_stat.st_size,
+                    "local_path": final_dst,
+                    "local_md5": streamed_md5,
+                    "gdrive_id": item.get("gdrive_id") or "",
+                    "gdrive_md5": item.get("gdrive_md5") or "",
+                    "status": "copied",
+                    "notes": f"routed:{route_sub}" if route_sub else "",
+                })
                 if updated_row and progress_callback:
                     progress_callback({"type": "file_status_updated", "file": updated_row})
 
@@ -1253,6 +1297,19 @@ def copy_files_to_local(
             f"Local copy completed: {copied_count}/{total_files} files processed to {target_local_dir} "
             f"(skipped_identical={skipped_identical_count}, collisions={collisions_count}, skipped_no_space={skipped_no_space_count}).",
         )
+    receipt_meta = None
+    if receipt_records:
+        try:
+            receipt_meta = write_verification_receipt(
+                action="local_copy",
+                source_path=card_path,
+                source_label=receipt_label,
+                records=receipt_records,
+                extra_local_dir=target_local_dir,
+            )
+        except Exception as rec_exc:
+            add_log("WARNING", f"Could not write local copy verification receipt: {rec_exc}")
+
     return {
         "copied_count": copied_count,
         "skipped_identical_count": skipped_identical_count,
@@ -1264,6 +1321,7 @@ def copy_files_to_local(
         "total_bytes": total_bytes,
         "errors": errors,
         "cancelled": was_cancelled,
+        "receipt": receipt_meta,
     }
 
 
@@ -1342,6 +1400,7 @@ def delete_backed_up_files_from_card(
 
     deleted_row_ids: List[int] = []
     deleted_rel_paths: List[str] = []
+    receipt_records: List[Dict[str, Any]] = []
     freed_bytes = 0
     candidate_prune_dirs: set[str] = set()
     card_root = card_path.rstrip("\\/") + os.sep
@@ -1705,6 +1764,17 @@ def delete_backed_up_files_from_card(
                     deleted_rel_paths.append(rel_path)
                     freed_bytes += card_size
                     candidate_prune_dirs.add(os.path.dirname(card_file_path))
+                    receipt_records.append({
+                        "filename": fname,
+                        "rel_path": rel_path,
+                        "file_size": card_size,
+                        "local_path": local_path or "",
+                        "local_md5": card_md5 or item.get("local_md5") or "",
+                        "gdrive_id": gdrive_id or "",
+                        "gdrive_md5": item.get("gdrive_md5") or "",
+                        "status": "deleted_from_source",
+                        "notes": "verified_before_delete",
+                    })
             else:
                 _record_error(f"Failed to delete {fname} from card: {last_err}")
         except Exception as exc:
@@ -1790,12 +1860,25 @@ def delete_backed_up_files_from_card(
     for err in errors:
         add_log("ERROR", err)
 
+    receipt_meta = None
+    if receipt_records:
+        try:
+            receipt_meta = write_verification_receipt(
+                action="verified_delete",
+                source_path=card_path,
+                source_label=resolve_camera_route_name(card_path),
+                records=receipt_records,
+            )
+        except Exception as rec_exc:
+            add_log("WARNING", f"Could not write deletion verification receipt: {rec_exc}")
+
     return {
         "deleted_count": len(deleted_rel_paths),
         "freed_bytes": freed_bytes,
         "previews_deleted_count": previews_deleted_count,
         "previews_freed_bytes": previews_freed_bytes,
         "errors": errors,
+        "receipt": receipt_meta,
     }
 
 

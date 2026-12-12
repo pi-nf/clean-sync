@@ -531,6 +531,7 @@ def init_db():
             "local_cache_mode": "false",
             "local_cache_min_free_gb": "15",
             "clean_lowres_previews": "true",
+            "per_camera_routing": "false",
         }
 
         for k, v in default_settings.items():
@@ -755,6 +756,7 @@ def get_all_settings() -> Dict[str, Any]:
     data["local_cache_mode"] = "true" if str(data.get("local_cache_mode", "false")).lower() == "true" else "false"
     data["local_cache_min_free_gb"] = str(data.get("local_cache_min_free_gb") or "15")
     data["clean_lowres_previews"] = "false" if str(data.get("clean_lowres_previews", "true")).lower() == "false" else "true"
+    data["per_camera_routing"] = "true" if str(data.get("per_camera_routing", "false")).lower() == "true" else "false"
     return data
 
 
