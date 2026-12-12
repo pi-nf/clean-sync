@@ -83,6 +83,47 @@ const EMPTY_STATS: SummaryStats = {
   new_count: 0,
 };
 
+const copyZeroDipByJob = new Map<string, { copiedBytes: number; firstZeroAt: number }>();
+
+function resolveCopySpeedSample(
+  jobId: string,
+  prevSpeed: number | undefined,
+  prevCopiedBytes: number | undefined,
+  rawSpeed: number,
+  copiedBytes: number | undefined,
+  currentFile: string | undefined
+): number {
+  const prevSpd = typeof prevSpeed === 'number' && Number.isFinite(prevSpeed) ? prevSpeed : 0;
+  if (rawSpeed > 0) {
+    copyZeroDipByJob.delete(jobId);
+    return rawSpeed;
+  }
+
+  const sameByteOffset =
+    typeof copiedBytes === 'number' &&
+    typeof prevCopiedBytes === 'number' &&
+    copiedBytes <= prevCopiedBytes &&
+    copiedBytes > 0;
+
+  if (!sameByteOffset || prevSpd <= 0) {
+    copyZeroDipByJob.delete(jobId);
+    return rawSpeed;
+  }
+
+  if (typeof currentFile === 'string' && currentFile.startsWith('Verifying ')) {
+    return prevSpd;
+  }
+
+  const now = Date.now();
+  const existing = copyZeroDipByJob.get(jobId);
+  if (!existing || existing.copiedBytes !== copiedBytes) {
+    copyZeroDipByJob.set(jobId, { copiedBytes, firstZeroAt: now });
+    return prevSpd;
+  }
+
+  return now - existing.firstZeroAt < 2500 ? prevSpd : 0;
+}
+
 function appendPinnedSpeedSample(
   prevSamples: Array<{ percent: number; speed: number }> | undefined,
   rawPct: number,
@@ -105,10 +146,27 @@ function appendPinnedSpeedSample(
   }
 
   const last = base[base.length - 1];
+  // Avoid drawing vertical 0 MB/s flatline drops at an identical/non-advancing progress offset.
+  if (spd <= 0 && last.speed > 0 && pct <= last.percent) {
+    return base;
+  }
+
   if (pct < last.percent) {
     const trimmed = base.filter((s) => s.percent <= pct);
+    if (
+      spd <= 0 &&
+      trimmed.length > 0 &&
+      trimmed[trimmed.length - 1].speed > 0 &&
+      pct <= trimmed[trimmed.length - 1].percent
+    ) {
+      return trimmed;
+    }
     trimmed.push({ percent: pct, speed: spd });
     return trimmed;
+  }
+
+  if (base.length === 1 && pct === last.percent) {
+    return [{ percent: pct, speed: spd > 0 ? spd : last.speed }];
   }
 
   const bucket = Math.floor(pct * 2);
@@ -908,6 +966,7 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
 
         case 'copy_started': {
           const jid = msg.job_id || (msg.source_path ? `copy:${normKey(msg.source_path)}` : 'copy');
+          copyZeroDipByJob.delete(jid);
           clearProgressHideTimer(jid);
           updateJobProgress(jid, 'copy', {
             job_id: jid,
@@ -933,10 +992,18 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
           const jid = msg.job_id || (msg.source_path ? `copy:${normKey(msg.source_path)}` : 'copy');
           clearProgressHideTimer(jid);
           updateJobProgress(jid, 'copy', (prev) => {
-            const newSpeed =
+            const rawSpeed =
               typeof msg.speed_mb_s === 'number' && Number.isFinite(msg.speed_mb_s)
                 ? msg.speed_mb_s
                 : 0;
+            const newSpeed = resolveCopySpeedSample(
+              jid,
+              prev?.speed_mb_s,
+              prev?.copied_bytes,
+              rawSpeed,
+              msg.copied_bytes,
+              msg.current_file
+            );
             const pct = safePercentValue(msg.percent, msg.file_index, msg.total_files);
             const updatedSamples = appendPinnedSpeedSample(prev?.speed_samples, pct, newSpeed);
             const dest = msg.destination || prev?.destination;
@@ -977,6 +1044,7 @@ export function useCardData(callbacks?: UseCardDataCallbacks) {
 
         case 'copy_completed': {
           const jid = msg.job_id || (msg.source_path ? `copy:${normKey(msg.source_path)}` : 'copy');
+          copyZeroDipByJob.delete(jid);
           const matchesActive = !msg.card_path || sameNormalizedPath(msg.card_path, activeCardRef.current);
           if (matchesActive && msg.stats) setStats(msg.stats);
           if (msg.local_cache_count !== undefined) setLocalCacheCount(msg.local_cache_count);

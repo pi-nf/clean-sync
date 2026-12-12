@@ -473,3 +473,83 @@ def test_local_save_storage_endpoint_and_summary_include_free_space(isolated_env
     assert storage["path"] == str(backup_dir)
     assert storage["free_bytes"] > 0
     assert storage["total_bytes"] >= storage["free_bytes"]
+
+
+def test_copy_speed_does_not_drop_to_zero_during_inter_file_verification_pause(isolated_env, monkeypatch):
+    import time
+
+    card_dir = isolated_env["card_dir"]
+    backup_dir = isolated_env["backup_dir"]
+
+    f1 = card_dir / "DCIM" / "100EOSR5" / "CLIP_0001.MOV"
+    f2 = card_dir / "DCIM" / "100EOSR5" / "CLIP_0002.MOV"
+    payload_1 = os.urandom(6 * 1024 * 1024)
+    payload_2 = os.urandom(6 * 1024 * 1024)
+    write_media_file(f1, payload_1)
+    write_media_file(f2, payload_2)
+
+    database.set_local_backup_paths([str(backup_dir)])
+    database.set_setting("cfx_path", str(card_dir))
+    database.save_card_scan_results([
+        {
+            "card_path": str(card_dir),
+            "rel_path": "DCIM/100EOSR5/CLIP_0001.MOV",
+            "filename": "CLIP_0001.MOV",
+            "file_size": f1.stat().st_size,
+            "extension": ".MOV",
+            "mtime": f1.stat().st_mtime,
+            "local_status": "MISSING",
+            "gdrive_status": "MISSING",
+            "overall_status": "NEW",
+        },
+        {
+            "card_path": str(card_dir),
+            "rel_path": "DCIM/100EOSR5/CLIP_0002.MOV",
+            "filename": "CLIP_0002.MOV",
+            "file_size": f2.stat().st_size,
+            "extension": ".MOV",
+            "mtime": f2.stat().st_mtime,
+            "local_status": "MISSING",
+            "gdrive_status": "MISSING",
+            "overall_status": "NEW",
+        },
+    ], card_path=str(card_dir))
+
+    real_time = time.time
+    real_compute_md5 = scanner.compute_file_md5
+    clock_offset = [0.0]
+
+    monkeypatch.setattr(scanner.time, "time", lambda: real_time() + clock_offset[0])
+
+    def _slow_verify_md5(filepath, cancel_event=None):
+        # Simulate slow read-back MD5 + fsync verification (> old 3s window and > 0.4s ticker)
+        if str(filepath).endswith(".part"):
+            clock_offset[0] += 5.0
+            time.sleep(0.55)
+        return real_compute_md5(filepath, cancel_event=cancel_event)
+
+    monkeypatch.setattr(scanner, "compute_file_md5", _slow_verify_md5)
+
+    events = []
+    res = scanner.copy_files_to_local(
+        str(card_dir),
+        str(backup_dir),
+        progress_callback=events.append,
+    )
+
+    assert res["copied_count"] == 2
+    assert res["errors"] == []
+
+    copy_events = [e for e in events if e.get("type") == "copy_progress"]
+    assert len(copy_events) >= 4
+
+    verifying_events = [
+        e for e in copy_events if str(e.get("current_file", "")).startswith("Verifying ")
+    ]
+    assert len(verifying_events) == 2
+    assert all(e["speed_mb_s"] > 0 for e in verifying_events)
+
+    non_zero_byte_events = [e for e in copy_events if (e.get("copied_bytes") or 0) > 0]
+    assert len(non_zero_byte_events) >= 4
+    assert all(e["speed_mb_s"] > 0 for e in non_zero_byte_events)
+

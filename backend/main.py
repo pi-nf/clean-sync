@@ -87,7 +87,7 @@ try:
         get_recent_logs,
         add_log,
     )
-    from .folder_picker import pick_folder_native
+    from .folder_picker import pick_folder_native, pick_file_native
     from .app_paths import get_frontend_dist_dir
     from .power_manager import acquire_wake_lock, release_wake_lock
     from .volume_detector import (
@@ -176,7 +176,7 @@ except ImportError:
     )
     from app_paths import get_frontend_dist_dir
     from power_manager import acquire_wake_lock, release_wake_lock
-    from folder_picker import pick_folder_native
+    from folder_picker import pick_folder_native, pick_file_native
     from volume_detector import (
         VolumeDetectorService,
         list_all_drives,
@@ -1891,22 +1891,10 @@ def gdrive_import_credentials(payload: Optional[ImportCredentialsRequest] = None
     raw_json = payload.json_content if payload else None
     if not raw_json:
         if sys.platform == "win32":
-            import base64
-            ps_pick = (
-                "Add-Type -AssemblyName System.Windows.Forms; "
-                "$ofd = New-Object System.Windows.Forms.OpenFileDialog; "
-                "$ofd.Filter = 'JSON files (*.json)|*.json|All files (*.*)|*.*'; "
-                "$ofd.Title = 'Select Google OAuth credentials.json'; "
-                "$form = New-Object System.Windows.Forms.Form; $form.TopMost = $true; $form.Opacity = 0; $form.Show(); "
-                "if ($ofd.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $ofd.FileName }; "
-                "$form.Dispose()"
+            chosen = pick_file_native(
+                title="Select Google OAuth credentials.json",
+                file_filter=[("JSON files (*.json)", "*.json"), ("All files (*.*)", "*.*")],
             )
-            enc = base64.b64encode(ps_pick.encode("utf-16le")).decode("ascii")
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-EncodedCommand", enc],
-                capture_output=True, text=True, timeout=90,
-            )
-            chosen = proc.stdout.strip().splitlines()[-1].strip() if proc.stdout.strip() else ""
             if not chosen or not os.path.isfile(chosen):
                 return {"success": False, "cancelled": True, "message": "No credentials.json file selected."}
             with open(chosen, "r", encoding="utf-8") as cf:

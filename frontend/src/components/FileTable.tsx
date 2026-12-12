@@ -29,15 +29,15 @@ function isSafeHttpUrl(url?: string | null): url is string {
 
 function renderMediaIcon(ext: string) {
   if (isVideoExtension(ext)) {
-    return <Film className="w-4 h-4 text-rose-400" />;
+    return <Film className="w-4 h-4 text-[#e5484d]" />;
   }
   if (isAudioExtension(ext)) {
-    return <Volume2 className="w-4 h-4 text-amber-400" />;
+    return <Volume2 className="w-4 h-4 text-[#d9a036]" />;
   }
   if (isRawExtension(ext)) {
-    return <Camera className="w-4 h-4 text-cyan-400" />;
+    return <Camera className="w-4 h-4 text-[#60a5fa]" />;
   }
-  return <ImageIcon className="w-4 h-4 text-emerald-400" />;
+  return <ImageIcon className="w-4 h-4 text-[#4cc38a]" />;
 }
 
 interface FileTableRowProps {

@@ -733,15 +733,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {saveError && (
           <div
             role="alert"
-            className="mx-6 mt-4 p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start space-x-2"
+            className="mx-5 mt-4 p-3 rounded bg-[#121214] border border-[#e5484d]/50 text-[#ededed] text-xs flex items-start space-x-2"
           >
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-[#e5484d] shrink-0 mt-0.5" />
             <span className="flex-1">{saveError}</span>
             <button
               type="button"
               onClick={() => setSaveError(null)}
               aria-label="Dismiss settings error"
-              className="text-rose-400 hover:text-white p-0.5 cursor-pointer"
+              className="text-[#8e8e98] hover:text-[#ededed] hover:bg-[#1c1c1f] p-1 rounded transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -749,19 +749,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         )}
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+        <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
           {/* Section 1: CFexpress Card Mount Point */}
-          <div className="space-y-2.5">
+          <div className="space-y-3 p-4 bg-[#121214] border border-[#27272a] rounded">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="cfx-mount-input"
-                className="font-semibold uppercase tracking-wider text-gray-300 flex items-center space-x-2"
+                className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs"
               >
-                <HardDrive className="w-4 h-4 text-cyan-400" />
+                <HardDrive className="w-4 h-4 text-[#ededed]" />
                 <span>CFexpress Card Mount Point</span>
               </label>
               {detectedDrives.length > 0 && (
-                <span className="text-[11px] text-gray-400">
+                <span className="text-[11px] text-[#8e8e98]">
                   {detectedDrives.length} drive{detectedDrives.length === 1 ? '' : 's'} detected
                 </span>
               )}
@@ -785,12 +785,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ? `${d.mountpoint} is configured as a Local Backup Disk and cannot be selected as a CFexpress card`
                           : `Select ${d.mountpoint} (${d.label || 'Drive'})`
                       }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center space-x-1.5 ${
+                      className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors flex items-center space-x-1.5 ${
                         isBackupDrive
-                          ? 'bg-gray-900/50 border-gray-800 text-gray-600 cursor-not-allowed'
+                          ? 'bg-[#0b0b0c] border-[#27272a] text-[#71717a] opacity-60 cursor-not-allowed'
                           : isSelectedDrive
-                          ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300 cursor-pointer'
-                          : 'bg-gray-800/80 border-gray-700 text-gray-400 hover:bg-gray-800 hover:text-gray-200 cursor-pointer'
+                          ? 'bg-[#1c1c1f] border-[#ededed] text-[#ededed] cursor-pointer'
+                          : 'bg-[#0b0b0c] border-[#27272a] text-[#8e8e98] hover:bg-[#1c1c1f] hover:border-[#3f3f46] hover:text-[#ededed] cursor-pointer'
                       }`}
                     >
                       <span>{d.mountpoint}</span>
@@ -798,7 +798,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         ({isBackupDrive ? 'Backup Disk' : d.label || 'Drive'})
                       </span>
                       {d.has_dcim && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="DCIM found" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#4cc38a]" title="DCIM found" />
                       )}
                     </button>
                   );
@@ -826,18 +826,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 }}
                 placeholder="e.g. E:\ or /Volumes/CANON_CFX"
-                className="flex-1 bg-gray-950 border border-gray-700 rounded-xl px-4 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500 font-mono"
+                className="flex-1 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3.5 py-2 text-xs text-[#ededed] placeholder-[#71717a] focus:outline-none font-mono"
               />
               <button
                 type="button"
                 onClick={() => void handleBrowseCfx()}
                 disabled={isBrowsingCfx}
-                className="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isBrowsingCfx ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#ededed]" />
                 ) : (
-                  <FolderOpen className="w-3.5 h-3.5 text-cyan-400" />
+                  <FolderOpen className="w-3.5 h-3.5 text-[#8e8e98]" />
                 )}
                 <span>Browse...</span>
               </button>
@@ -845,17 +845,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Section 1b: Quick Dump / Staging Folders (Delayed Google Drive Upload) */}
-          <div className="space-y-3 p-4 bg-gray-950/70 border border-gray-800 rounded-2xl">
+          <div className="space-y-3 p-4 bg-[#121214] border border-[#27272a] rounded">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="staging-path-input"
-                className="font-semibold uppercase tracking-wider text-gray-300 flex items-center space-x-2"
+                className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs"
               >
-                <FolderPlus className="w-4 h-4 text-amber-400" />
+                <FolderPlus className="w-4 h-4 text-[#d9a036]" />
                 <span>Quick Dump / Staging Folders ({stagingPaths.length})</span>
               </label>
             </div>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-[#8e8e98]">
               Add one or more subfolders on D:\ (e.g. D:\QuickDump) to appear as quick-switch sources in the top bar for delayed Google Drive uploads.
             </p>
             {stagingPaths.length > 0 && (
@@ -863,16 +863,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {stagingPaths.map((sp) => (
                   <div
                     key={sp}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gray-900/90 border border-gray-800 text-xs font-mono"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded bg-[#0b0b0c] border border-[#27272a] text-xs font-mono"
                   >
-                    <span className="truncate text-amber-300" title={sp}>
+                    <span className="truncate text-[#d9a036]" title={sp}>
                       {sp}
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleRemoveStaging(sp)}
                       aria-label={`Remove ${sp}`}
-                      className="text-zinc-500 hover:text-rose-400 p-1 rounded-lg hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                      className="text-[#71717a] hover:text-[#e5484d] p-1 rounded hover:bg-[#1c1c1f] transition-colors cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -897,27 +897,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 }}
                 placeholder="e.g. D:\QuickDump"
-                className="flex-1 bg-gray-950 border border-gray-700 rounded-xl px-4 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono"
+                className="flex-1 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3.5 py-2 text-xs text-[#ededed] placeholder-[#71717a] focus:outline-none font-mono"
               />
               <button
                 type="button"
                 onClick={() => void handleAddStagingManual()}
                 disabled={!newStagingPath.trim()}
-                className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 font-medium text-xs flex items-center space-x-1 transition-colors disabled:opacity-40 cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#1c1c1f] hover:bg-[#27272a] border border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-[#d9a036]" />
                 <span>Add</span>
               </button>
               <button
                 type="button"
                 onClick={() => void handleBrowseStaging()}
                 disabled={isBrowsingStaging}
-                className="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isBrowsingStaging ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d9a036]" />
                 ) : (
-                  <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
+                  <FolderOpen className="w-3.5 h-3.5 text-[#d9a036]" />
                 )}
                 <span>Browse...</span>
               </button>
@@ -925,35 +925,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Section 2: Multiple Local Backup Directories */}
-          <div className="space-y-3 p-4 bg-gray-950/70 border border-gray-800 rounded-2xl">
+          <div className="space-y-3 p-4 bg-[#121214] border border-[#27272a] rounded">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="new-local-path-input"
-                className="font-semibold uppercase tracking-wider text-gray-300 flex items-center space-x-2"
+                className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs"
               >
-                <Folder className="w-4 h-4 text-blue-400" />
+                <Folder className="w-4 h-4 text-[#60a5fa]" />
                 <span>Local Backup Root Directories ({localPaths.length})</span>
               </label>
               <button
                 type="button"
                 disabled={isBusy || localPaths.length === 0}
                 onClick={onScanLocalDir}
-                className="text-[11px] text-blue-400 hover:text-blue-300 font-medium disabled:opacity-40 cursor-pointer"
+                className="text-[11px] text-[#60a5fa] hover:text-[#ededed] font-medium disabled:opacity-40 cursor-pointer transition-colors"
               >
                 Index All Now
               </button>
             </div>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-[#8e8e98]">
               Add any number of local backup folders (e.g. NAS, external NVMe, internal drives). All subfolders are scanned recursively.
             </p>
 
-            <div className="px-3.5 py-2.5 bg-blue-950/30 border border-blue-500/30 rounded-xl flex items-center justify-between text-xs">
-              <span className="text-zinc-400 font-medium flex items-center space-x-1.5">
-                <Folder className="w-3.5 h-3.5 text-blue-400" />
+            <div className="px-3.5 py-2.5 bg-[#0b0b0c] border border-[#27272a] rounded flex items-center justify-between gap-2 text-xs">
+              <span className="text-[#8e8e98] font-medium flex items-center space-x-1.5 shrink-0">
+                <Folder className="w-3.5 h-3.5 text-[#60a5fa]" />
                 <span>Files from CFx are saved to:</span>
               </span>
               <span
-                className="font-mono text-blue-300 font-bold truncate max-w-sm"
+                className="font-mono text-[#60a5fa] font-semibold truncate max-w-sm"
                 title={localSavePath || localPaths[0] || 'No directory configured'}
               >
                 {localSavePath || localPaths[0] || 'No local directory configured yet'}
@@ -968,23 +968,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 return (
                   <div
                     key={path}
-                    className={`flex items-center justify-between px-3 py-2 bg-gray-900 border rounded-xl font-mono text-gray-300 transition-colors ${
-                      isSaveDest ? 'border-blue-500/60 bg-blue-950/20 shadow-sm' : 'border-gray-800'
+                    className={`flex items-center justify-between px-3 py-2 rounded border font-mono text-xs transition-colors ${
+                      isSaveDest
+                        ? 'bg-[#1c1c1f] border-[#60a5fa]/60 text-[#ededed]'
+                        : 'bg-[#0b0b0c] border-[#27272a] text-[#a1a1aa]'
                     }`}
                   >
                     <div className="flex items-center space-x-2 truncate flex-1 mr-2">
                       <span className="truncate">{path}</span>
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-sans font-medium shrink-0 ${
-                          count && count > 0
-                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                            : 'bg-gray-800 text-gray-500 border border-gray-700'
+                        className={`text-[10px] px-2 py-0.5 rounded font-sans font-medium shrink-0 border bg-[#121214] border-[#27272a] ${
+                          count && count > 0 ? 'text-[#60a5fa]' : 'text-[#71717a]'
                         }`}
                       >
                         {count !== undefined ? `${count.toLocaleString()} files` : '0 files'}
                       </span>
                       {isSaveDest && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-sans font-bold bg-blue-600/30 text-blue-300 border border-blue-500/40 shrink-0">
+                        <span className="text-[10px] px-2 py-0.5 rounded font-sans font-semibold bg-[#0b0b0c] text-[#60a5fa] border border-[#60a5fa]/40 shrink-0">
                           Save Target
                         </span>
                       )}
@@ -994,7 +994,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleSetLocalSavePath(path)}
-                          className="px-2 py-1 rounded-lg text-[10px] font-sans font-medium text-zinc-400 hover:text-blue-300 hover:bg-gray-800 border border-transparent hover:border-gray-700 transition-colors cursor-pointer"
+                          className="px-2 py-1 rounded text-[10px] font-sans font-medium text-[#8e8e98] hover:text-[#ededed] hover:bg-[#1c1c1f] border border-transparent hover:border-[#3f3f46] transition-colors cursor-pointer"
                           title="Set this directory as the destination where 'Copy to Local' saves files"
                         >
                           Set as Save Target
@@ -1004,17 +1004,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={() => void handleRemoveLocalPath(idx)}
                         aria-label={`Remove local backup path ${path}`}
-                        className="p-1 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-gray-800 transition-colors cursor-pointer"
+                        className="p-1 rounded text-[#71717a] hover:text-[#e5484d] hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                         title="Remove path"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
                 );
               })}
               {localPaths.length === 0 && (
-                <p className="text-[11px] text-gray-500 italic py-1">No local directories configured yet.</p>
+                <p className="text-[11px] text-[#71717a] italic py-1">No local directories configured yet.</p>
               )}
             </div>
 
@@ -1036,60 +1036,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 }}
                 placeholder="e.g. D:\PhotoBackup or /Volumes/Storage/2026_Photos"
-                className="flex-1 bg-gray-900 border border-gray-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono"
+                className="flex-1 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3.5 py-2 text-xs text-[#ededed] placeholder-[#71717a] focus:outline-none font-mono"
               />
               <button
                 type="button"
                 onClick={() => void handleBrowseLocal()}
                 disabled={isBrowsingLocal}
-                className="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#0b0b0c] hover:bg-[#1c1c1f] border border-[#27272a] hover:border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
                 title="Select folder using Windows folder browser"
               >
                 {isBrowsingLocal ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#60a5fa]" />
                 ) : (
-                  <FolderOpen className="w-3.5 h-3.5 text-blue-400" />
+                  <FolderOpen className="w-3.5 h-3.5 text-[#60a5fa]" />
                 )}
                 <span>Browse...</span>
               </button>
               <button
                 type="button"
                 onClick={() => void handleAddLocalPath()}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#1c1c1f] hover:bg-[#27272a] border border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1 transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-[#60a5fa]" />
                 <span>Add Path</span>
               </button>
             </div>
           </div>
 
           {/* Section 3: Google Drive Cloud Index & Upload */}
-          <div className="space-y-3.5 p-4 bg-gray-950/70 border border-gray-800 rounded-2xl">
+          <div className="space-y-3.5 p-4 bg-[#121214] border border-[#27272a] rounded">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="new-gdrive-folder-input"
-                className="font-semibold uppercase tracking-wider text-gray-300 flex items-center space-x-2"
+                className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs"
               >
-                <Cloud className="w-4 h-4 text-purple-400" />
+                <Cloud className="w-4 h-4 text-[#a78bfa]" />
                 <span>Google Drive Cloud Index ({gdriveFolders.length} Folders)</span>
               </label>
               <button
                 type="button"
                 onClick={() => setShowDriveHelp((v) => !v)}
-                className="text-[11px] text-purple-400 hover:text-purple-300 flex items-center space-x-1 cursor-pointer"
+                className="text-[11px] text-[#a78bfa] hover:text-[#ededed] flex items-center space-x-1 cursor-pointer transition-colors"
               >
                 <HelpCircle className="w-3.5 h-3.5" />
                 <span>Setup Guide</span>
               </button>
             </div>
 
-            <div className="px-3.5 py-2.5 bg-purple-950/30 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs">
-              <span className="text-zinc-400 font-medium flex items-center space-x-1.5">
-                <Cloud className="w-3.5 h-3.5 text-purple-400" />
+            <div className="px-3.5 py-2.5 bg-[#0b0b0c] border border-[#27272a] rounded flex items-center justify-between gap-2 text-xs">
+              <span className="text-[#8e8e98] font-medium flex items-center space-x-1.5 shrink-0">
+                <Cloud className="w-3.5 h-3.5 text-[#a78bfa]" />
                 <span>Files from CFx are saved to:</span>
               </span>
               <span
-                className="font-mono text-purple-300 font-bold truncate max-w-sm"
+                className="font-mono text-[#a78bfa] font-semibold truncate max-w-sm"
                 title={
                   gdriveSaveFolder
                     ? `Folder ID: ${gdriveSaveFolder}`
@@ -1107,29 +1107,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* OAuth Connection Status Box */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-2.5">
+            <div className="p-3.5 rounded bg-[#0b0b0c] border border-[#27272a] space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        gdriveStatus?.authenticated
-                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]'
-                          : 'bg-amber-400'
+                        gdriveStatus?.authenticated ? 'bg-[#4cc38a]' : 'bg-[#d9a036]'
                       }`}
                     />
-                    <span className="font-semibold text-gray-200 text-xs">
+                    <span className="font-semibold text-[#ededed] text-xs">
                       {gdriveStatus?.authenticated
                         ? 'Google Drive Connected'
                         : 'Google Drive Not Connected'}
                     </span>
                     {gdriveStatus?.authenticated && gdriveStatus.user_email && (
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-zinc-800 text-purple-300 border border-purple-500/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-[#121214] text-[#a78bfa] border border-[#27272a]">
                         {gdriveStatus.user_email}
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">
+                  <p className="text-[11px] text-[#8e8e98] mt-1">
                     {gdriveStatus?.cached_files_count || 0} cloud files currently cached in local SQLite
                   </p>
                 </div>
@@ -1185,7 +1183,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {gdriveStatus?.authenticated && gdriveStatus.can_upload === false && (
-                <div className="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="p-2.5 rounded bg-[#121214] border border-[#d9a036]/50 text-[#ededed] text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span>
                     Current OAuth token has read-only scope (cannot upload new files). Re-authorize to grant upload permission.
                   </span>
@@ -1193,7 +1191,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     disabled={isAuthLoading}
                     onClick={() => void handleConnect()}
-                    className="px-3 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1 rounded bg-[#1c1c1f] hover:bg-[#27272a] border border-[#d9a036]/60 text-[#d9a036] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     {isAuthLoading ? 'Authorizing...' : 'Re-authorize'}
                   </button>
@@ -1202,7 +1200,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <span className="text-[11px] text-gray-400 block font-medium">
+              <span className="text-[11px] text-[#8e8e98] block font-medium">
                 Target Backup Folders / Shared Drives:
               </span>
               {gdriveFolders.map((folderId, idx) => {
@@ -1211,23 +1209,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 return (
                   <div
                     key={folderId}
-                    className={`flex items-center justify-between px-3 py-2 bg-gray-900 border rounded-xl font-mono text-gray-300 transition-colors ${
-                      isSaveDest ? 'border-purple-500/60 bg-purple-950/20 shadow-sm' : 'border-gray-800'
+                    className={`flex items-center justify-between px-3 py-2 rounded border font-mono text-xs transition-colors ${
+                      isSaveDest
+                        ? 'bg-[#1c1c1f] border-[#a78bfa]/60 text-[#ededed]'
+                        : 'bg-[#0b0b0c] border-[#27272a] text-[#a1a1aa]'
                     }`}
                   >
                     <div className="flex items-center space-x-2 truncate flex-1 mr-2">
                       <span className="truncate">{folderId}</span>
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-sans font-medium shrink-0 ${
-                          count && count > 0
-                            ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
-                            : 'bg-gray-800 text-gray-500 border border-gray-700'
+                        className={`text-[10px] px-2 py-0.5 rounded font-sans font-medium shrink-0 border bg-[#121214] border-[#27272a] ${
+                          count && count > 0 ? 'text-[#a78bfa]' : 'text-[#71717a]'
                         }`}
                       >
                         {count !== undefined ? `${count.toLocaleString()} files` : '0 files'}
                       </span>
                       {isSaveDest && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-sans font-bold bg-purple-600/30 text-purple-300 border border-purple-500/40 shrink-0">
+                        <span className="text-[10px] px-2 py-0.5 rounded font-sans font-semibold bg-[#0b0b0c] text-[#a78bfa] border border-[#a78bfa]/40 shrink-0">
                           Save Target
                         </span>
                       )}
@@ -1237,7 +1235,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleSetGdriveSaveFolder(folderId)}
-                          className="px-2 py-1 rounded-lg text-[10px] font-sans font-medium text-zinc-400 hover:text-purple-300 hover:bg-gray-800 border border-transparent hover:border-gray-700 transition-colors cursor-pointer"
+                          className="px-2 py-1 rounded text-[10px] font-sans font-medium text-[#8e8e98] hover:text-[#ededed] hover:bg-[#1c1c1f] border border-transparent hover:border-[#3f3f46] transition-colors cursor-pointer"
                           title="Set this folder as the destination where 'Upload to Drive' saves files"
                         >
                           Set as Save Target
@@ -1247,10 +1245,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={() => void handleRemoveGdriveFolder(idx)}
                         aria-label={`Remove Google Drive folder ${folderId}`}
-                        className="p-1 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-gray-800 transition-colors cursor-pointer"
+                        className="p-1 rounded text-[#71717a] hover:text-[#e5484d] hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                         title="Remove folder"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1281,14 +1279,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 }}
                 placeholder="Paste folder ID or full URL: https://drive.google.com/drive/folders/..."
-                className="flex-1 bg-gray-900 border border-gray-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 font-mono"
+                className="flex-1 bg-[#0b0b0c] border border-[#27272a] focus:border-[#3f3f46] rounded px-3.5 py-2 text-xs text-[#ededed] placeholder-[#71717a] focus:outline-none font-mono"
               />
               <button
                 type="button"
                 onClick={() => void handleAddGdriveFolder()}
-                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-medium text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded bg-[#1c1c1f] hover:bg-[#27272a] border border-[#3f3f46] text-[#ededed] font-medium text-xs flex items-center space-x-1 transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-[#a78bfa]" />
                 <span>Add Folder</span>
               </button>
             </div>
@@ -1298,58 +1296,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="checkbox"
                 checked={searchEntireDrive}
                 onChange={(e) => void handleToggleSearchEntireDrive(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded bg-gray-800 border-gray-600 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                className="w-4 h-4 mt-0.5 rounded bg-[#0b0b0c] border-[#3f3f46] text-[#ededed] cursor-pointer"
               />
               <div>
-                <span className="font-semibold text-gray-200 block">
+                <span className="font-semibold text-[#ededed] block">
                   Search Entire Google Drive for matching camera files
                 </span>
-                <span className="text-[11px] text-gray-400 block mt-0.5">
+                <span className="text-[11px] text-[#8e8e98] block mt-0.5">
                   Queries all folders and shared drives for media extensions (.HIF, .HEIF, .CR3, .ARW, .JPG, .MP4, etc.) in addition to configured folders.
                 </span>
               </div>
             </label>
 
             {showDriveHelp && (
-              <div className="p-4 bg-gray-900 border border-purple-500/30 rounded-xl text-xs space-y-2 text-gray-300">
-                <div className="font-bold text-white flex items-center space-x-1.5">
-                  <FileCode className="w-4 h-4 text-purple-400" />
+              <div className="p-4 bg-[#0b0b0c] border border-[#27272a] rounded text-xs space-y-2 text-[#8e8e98]">
+                <div className="font-semibold text-[#ededed] flex items-center space-x-1.5">
+                  <FileCode className="w-4 h-4 text-[#a78bfa]" />
                   <span>Google Cloud Console Setup (Safe Non-Destructive Scopes):</span>
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-gray-300">
-                  <li>In Google Cloud Console, enable <strong className="text-white">Google Drive API</strong>.</li>
-                  <li>Configure the <strong className="text-white">OAuth consent screen</strong> (External, add your email as Test user).</li>
-                  <li>Create Credentials &gt; OAuth client ID &gt; Application type: <strong className="text-white">Desktop app</strong>.</li>
-                  <li>Download the JSON, rename to <code className="bg-black/50 px-1 py-0.5 rounded text-purple-300">credentials.json</code>, and place it in <code className="bg-black/50 px-1 py-0.5 rounded text-purple-300">backend/</code>.</li>
-                  <li>Click <strong className="text-white">Authorize Google Drive</strong> above.</li>
+                <ol className="list-decimal list-inside space-y-1 text-[11px] text-[#8e8e98]">
+                  <li>In Google Cloud Console, enable <strong className="text-[#ededed]">Google Drive API</strong>.</li>
+                  <li>Configure the <strong className="text-[#ededed]">OAuth consent screen</strong> (External, add your email as Test user).</li>
+                  <li>Create Credentials &gt; OAuth client ID &gt; Application type: <strong className="text-[#ededed]">Desktop app</strong>.</li>
+                  <li>Download the JSON, rename to <code className="bg-[#121214] border border-[#27272a] px-1.5 py-0.5 rounded text-[#a78bfa] font-mono">credentials.json</code>, and place it in <code className="bg-[#121214] border border-[#27272a] px-1.5 py-0.5 rounded text-[#a78bfa] font-mono">backend/</code>.</li>
+                  <li>Click <strong className="text-[#ededed]">Authorize Google Drive</strong> above.</li>
                 </ol>
               </div>
             )}
           </div>
 
           {/* Section 4: Matching Strictness Mode */}
-          <div className="space-y-3 p-4 bg-gray-950/70 border border-gray-800 rounded-2xl">
-            <label className="font-semibold uppercase tracking-wider text-gray-300 flex items-center space-x-2">
-              <Sliders className="w-4 h-4 text-indigo-400" />
+          <div className="space-y-3 p-4 bg-[#121214] border border-[#27272a] rounded">
+            <label className="font-semibold uppercase tracking-wider text-[#ededed] flex items-center space-x-2 text-xs">
+              <Sliders className="w-4 h-4 text-[#60a5fa]" />
               <span>Matching Engine Strictness</span>
             </label>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => void handleSelectMatchingStrictness('filename_only')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded border text-left transition-colors cursor-pointer ${
                   matchingStrictness === 'filename_only'
-                    ? 'bg-indigo-950/40 border-indigo-500 text-white ring-1 ring-indigo-500/50'
-                    : 'bg-gray-900/60 border-gray-800 text-gray-400 hover:border-gray-700'
+                    ? 'bg-[#1c1c1f] border-[#ededed] text-[#ededed]'
+                    : 'bg-[#0b0b0c] border-[#27272a] text-[#8e8e98] hover:border-[#3f3f46] hover:text-[#ededed]'
                 }`}
               >
-                <div className="flex items-center justify-between font-bold">
+                <div className="flex items-center justify-between font-semibold text-xs">
                   <span>Filename Only</span>
-                  {matchingStrictness === 'filename_only' && <CheckCircle className="w-4 h-4 text-indigo-400" />}
+                  {matchingStrictness === 'filename_only' && <CheckCircle className="w-3.5 h-3.5 text-[#4cc38a]" />}
                 </div>
-                <span className="text-[10px] text-indigo-300 font-semibold block mt-0.5">Fastest</span>
-                <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                <span className="text-[10px] text-[#8e8e98] font-mono block mt-0.5">Fastest</span>
+                <p className="text-[10px] text-[#71717a] mt-1 leading-relaxed">
                   Matches case-insensitively by filename during scan. Card deletions still enforce live MD5 verification.
                 </p>
               </button>
@@ -1357,18 +1355,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSelectMatchingStrictness('filename_and_size')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded border text-left transition-colors cursor-pointer ${
                   matchingStrictness === 'filename_and_size'
-                    ? 'bg-indigo-950/40 border-indigo-500 text-white ring-1 ring-indigo-500/50'
-                    : 'bg-gray-900/60 border-gray-800 text-gray-400 hover:border-gray-700'
+                    ? 'bg-[#1c1c1f] border-[#ededed] text-[#ededed]'
+                    : 'bg-[#0b0b0c] border-[#27272a] text-[#8e8e98] hover:border-[#3f3f46] hover:text-[#ededed]'
                 }`}
               >
-                <div className="flex items-center justify-between font-bold">
+                <div className="flex items-center justify-between font-semibold text-xs">
                   <span>Filename + Size</span>
-                  {matchingStrictness === 'filename_and_size' && <CheckCircle className="w-4 h-4 text-indigo-400" />}
+                  {matchingStrictness === 'filename_and_size' && <CheckCircle className="w-3.5 h-3.5 text-[#4cc38a]" />}
                 </div>
-                <span className="text-[10px] text-gray-400 block mt-0.5">Strict Byte Size</span>
-                <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                <span className="text-[10px] text-[#8e8e98] font-mono block mt-0.5">Strict Byte Size</span>
+                <p className="text-[10px] text-[#71717a] mt-1 leading-relaxed">
                   Requires identical case-insensitive filename AND exact file size in bytes.
                 </p>
               </button>
@@ -1376,18 +1374,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSelectMatchingStrictness('md5')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded border text-left transition-colors cursor-pointer ${
                   matchingStrictness === 'md5'
-                    ? 'bg-indigo-950/40 border-indigo-500 text-white ring-1 ring-indigo-500/50'
-                    : 'bg-gray-900/60 border-gray-800 text-gray-400 hover:border-gray-700'
+                    ? 'bg-[#1c1c1f] border-[#ededed] text-[#ededed]'
+                    : 'bg-[#0b0b0c] border-[#27272a] text-[#8e8e98] hover:border-[#3f3f46] hover:text-[#ededed]'
                 }`}
               >
-                <div className="flex items-center justify-between font-bold">
+                <div className="flex items-center justify-between font-semibold text-xs">
                   <span>MD5 Checksum</span>
-                  {matchingStrictness === 'md5' && <CheckCircle className="w-4 h-4 text-indigo-400" />}
+                  {matchingStrictness === 'md5' && <CheckCircle className="w-3.5 h-3.5 text-[#4cc38a]" />}
                 </div>
-                <span className="text-[10px] text-gray-400 block mt-0.5">Cryptographic Integrity</span>
-                <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                <span className="text-[10px] text-[#8e8e98] font-mono block mt-0.5">Cryptographic Integrity</span>
+                <p className="text-[10px] text-[#71717a] mt-1 leading-relaxed">
                   Compares 100% cryptographic chunked MD5 hash against local files and Drive md5Checksum.
                 </p>
               </button>
@@ -1399,13 +1397,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 checked={stage2IntegrityEnabled || matchingStrictness === 'md5'}
                 disabled={matchingStrictness === 'md5'}
                 onChange={(e) => void handleToggleStage2Integrity(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded bg-gray-800 border-gray-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:opacity-60"
+                className="w-4 h-4 mt-0.5 rounded bg-[#0b0b0c] border-[#3f3f46] text-[#ededed] cursor-pointer disabled:opacity-60"
               />
               <div>
-                <span className="font-semibold text-gray-200 block">
+                <span className="font-semibold text-[#ededed] block">
                   Compute Stage 2 MD5 checksums on card scan
                 </span>
-                <span className="text-[11px] text-gray-400 block mt-0.5">
+                <span className="text-[11px] text-[#8e8e98] block mt-0.5">
                   Pre-computes card file MD5 hashes during scan even when using Filename or Filename + Size matching.
                 </span>
               </div>

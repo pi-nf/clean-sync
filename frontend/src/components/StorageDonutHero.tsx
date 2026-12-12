@@ -434,7 +434,7 @@ export const StorageDonutHero: React.FC<StorageDonutHeroProps> = React.memo(({
   const cx = embedded ? 270 : 350;
   const cy = embedded ? 200 : 195;
   const R = embedded ? 132 : 135;
-  const r = embedded ? 88 : 90;
+  const r = 90;
 
   const labelPositions = useMemo<LabelPosition[]>(() => {
     const labeledSlices = slices.filter((s) => s.bytes > 0 && s.endAngle - s.startAngle >= 0.35);
@@ -530,13 +530,14 @@ export const StorageDonutHero: React.FC<StorageDonutHeroProps> = React.memo(({
   }
 
   const chartContent = (
-    <div className="relative w-full flex items-center justify-center py-1 select-none">
-      <svg
-        viewBox={embedded ? '-35 0 610 400' : '0 0 700 390'}
-        className="w-full max-w-4xl h-auto overflow-visible select-none"
-        role="img"
-        aria-label="CFexpress storage breakdown chart"
-      >
+    <div className="w-full flex items-center justify-center py-1 select-none">
+      <div className="relative w-full max-w-4xl">
+        <svg
+          viewBox={embedded ? '-35 0 610 400' : '0 0 700 390'}
+          className="w-full h-auto overflow-visible select-none block"
+          role="img"
+          aria-label="CFexpress storage breakdown chart"
+        >
         <circle
           cx={cx}
           cy={cy}
@@ -633,86 +634,89 @@ export const StorageDonutHero: React.FC<StorageDonutHeroProps> = React.memo(({
             </g>
           );
         })}
-      </svg>
+        </svg>
 
-      {/* Hollow Centre Overlay: Interactive Hover Scan Button */}
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <button
-          type="button"
-          onClick={() => canTriggerScan && onScanCard?.()}
-          disabled={!canTriggerScan}
-          aria-label={
-            isScanning
-              ? 'Scanning CFexpress card'
-              : canTriggerScan
-              ? 'Scan CFexpress card'
-              : 'CFexpress storage summary'
-          }
-          className={`pointer-events-auto group/center relative w-36 h-36 flex flex-col items-center justify-center text-center p-2 rounded-full transition-all duration-300 select-none ${
-            canTriggerScan ? 'cursor-pointer active:scale-95' : 'cursor-default'
-          }`}
-          title={
-            onScanCard
-              ? isScanning
-                ? 'Scanning card...'
-                : isBusy
-                ? 'Another operation is currently running'
-                : 'Click to Scan CFexpress Card'
-              : undefined
-          }
-        >
-          <div
-            className={`w-full h-full flex flex-col items-center justify-center transition-all duration-300 ${
+        {/* Hollow Centre Overlay: Interactive Hover Scan Button */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <button
+            type="button"
+            onClick={() => canTriggerScan && onScanCard?.()}
+            disabled={!canTriggerScan}
+            aria-label={
+              isScanning
+                ? 'Scanning CFexpress card'
+                : canTriggerScan
+                ? 'Scan CFexpress card'
+                : 'CFexpress storage summary'
+            }
+            className={`pointer-events-auto group/center relative ${
+              embedded ? 'w-[29%]' : 'w-[25%]'
+            } aspect-square flex flex-col items-center justify-center text-center px-3 py-2 rounded-full transition-all duration-300 select-none ${
+              canTriggerScan ? 'cursor-pointer active:scale-95' : 'cursor-default'
+            }`}
+            title={
               onScanCard
                 ? isScanning
-                  ? 'opacity-0 scale-90 pointer-events-none'
-                  : canTriggerScan
-                  ? 'group-hover/center:opacity-0 group-hover/center:scale-90 opacity-100 scale-100'
-                  : 'opacity-100'
-                : 'opacity-100'
-            }`}
+                  ? 'Scanning card...'
+                  : isBusy
+                  ? 'Another operation is currently running'
+                  : 'Click to Scan CFexpress Card'
+                : undefined
+            }
           >
-            <div className="flex items-center space-x-1.5 truncate max-w-full">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: centerDot }}
-              />
-              <span className="text-[10px] font-bold tracking-widest uppercase text-zinc-400 truncate">
-                {centerTitle}
-              </span>
-            </div>
-            <span className="text-xl font-black text-white tracking-tight mt-0.5 leading-none font-mono">
-              {centerStorage}
-            </span>
-            <span className="text-[10px] text-zinc-400 font-medium mt-0.5 truncate max-w-full">
-              {centerSubtext}
-            </span>
-          </div>
-
-          {onScanCard && (
             <div
-              className={`absolute inset-0 rounded-full flex flex-col items-center justify-center bg-[#121214]/95 hover:bg-[#1c1c1f] border border-[#3f3f46] transition-all duration-200 ${
-                isScanning
-                  ? 'opacity-100 scale-100 pointer-events-auto'
-                  : canTriggerScan
-                  ? 'opacity-0 scale-95 group-hover/center:opacity-100 group-hover/center:scale-100 pointer-events-none group-hover/center:pointer-events-auto'
-                  : 'opacity-0 pointer-events-none'
+              className={`w-full h-full flex flex-col items-center justify-center transition-all duration-300 ${
+                onScanCard
+                  ? isScanning
+                    ? 'opacity-0 scale-90 pointer-events-none'
+                    : canTriggerScan
+                    ? 'group-hover/center:opacity-0 group-hover/center:scale-90 opacity-100 scale-100'
+                    : 'opacity-100'
+                  : 'opacity-100'
               }`}
             >
-              <RefreshCw
-                className={`w-8 h-8 text-[#ededed] mb-1 transition-transform duration-300 ${
-                  isScanning ? 'animate-spin text-[#ededed]' : 'group-hover/center:rotate-90'
-                }`}
-              />
-              <span className="text-xs font-semibold text-[#ededed] tracking-wider uppercase">
-                {isScanning ? 'Scanning...' : isFolderSource ? 'Scan Folder' : 'Scan Source'}
+              <div className="flex items-center justify-center gap-1.5 max-w-full px-1">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: centerDot }}
+                />
+                <span className="text-[10px] sm:text-[11px] font-semibold text-[#a1a1aa] leading-tight text-center break-words line-clamp-2">
+                  {centerTitle}
+                </span>
+              </div>
+              <span className="text-base sm:text-xl font-bold text-[#ededed] tracking-tight mt-1 leading-none font-mono">
+                {centerStorage}
               </span>
-              <span className="text-[10px] text-[#8e8e98] font-mono mt-0.5">
-                {isScanning ? 'Please wait' : 'Click to refresh'}
+              <span className="text-[9px] sm:text-[10px] text-[#8e8e98] font-medium mt-1 leading-tight text-center max-w-[92%] break-words">
+                {centerSubtext}
               </span>
             </div>
-          )}
-        </button>
+
+            {onScanCard && (
+              <div
+                className={`absolute inset-0 rounded-full flex flex-col items-center justify-center px-3 bg-[#121214]/95 hover:bg-[#1c1c1f] border border-[#3f3f46] transition-all duration-200 ${
+                  isScanning
+                    ? 'opacity-100 scale-100 pointer-events-auto'
+                    : canTriggerScan
+                    ? 'opacity-0 scale-95 group-hover/center:opacity-100 group-hover/center:scale-100 pointer-events-none group-hover/center:pointer-events-auto'
+                    : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                <RefreshCw
+                  className={`w-6 h-6 sm:w-7 sm:h-7 text-[#ededed] mb-1 transition-transform duration-300 ${
+                    isScanning ? 'animate-spin text-[#ededed]' : 'group-hover/center:rotate-90'
+                  }`}
+                />
+                <span className="text-[11px] sm:text-xs font-semibold text-[#ededed] tracking-wider uppercase leading-tight">
+                  {isScanning ? 'Scanning...' : isFolderSource ? 'Scan Folder' : 'Scan Source'}
+                </span>
+                <span className="text-[9px] sm:text-[10px] text-[#8e8e98] font-mono mt-0.5 leading-tight">
+                  {isScanning ? 'Please wait' : 'Click to refresh'}
+                </span>
+              </div>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

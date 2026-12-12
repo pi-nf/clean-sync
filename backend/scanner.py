@@ -884,18 +884,60 @@ def copy_files_to_local(
     disk_full = False
     errors: List[str] = []
 
+    SPEED_WINDOW_SECONDS = 8.0
+    SPEED_STALL_TIMEOUT_SECONDS = 12.0
+
     start_time = time.time()
     copy_lock = threading.Lock()
-    speed_records: deque[Tuple[float, int]] = deque([(start_time, 0)])
+    speed_records: deque[Tuple[float, int]] = deque([(0.0, 0)])
     last_broadcast_time = 0.0
     current_speed_mb_s = 0.0
+    current_speed_bps = 0.0
+    pause_started_at: Optional[float] = start_time
+    total_paused_seconds = 0.0
+    last_active_write_time = 0.0
     current_file_index = 0
     current_status_label = "Preparing local copy..."
     active_file_total_bytes = 0
     active_file_copied_bytes = 0
 
+    def _active_now_locked(wall_now: float) -> float:
+        ref = pause_started_at if pause_started_at is not None else wall_now
+        return max(0.0, ref - start_time - total_paused_seconds)
+
+    def _pause_speed_clock_locked(wall_now: float) -> None:
+        nonlocal pause_started_at
+        if pause_started_at is None:
+            pause_started_at = wall_now
+
+    def _resume_speed_clock_locked(wall_now: float) -> None:
+        nonlocal pause_started_at, total_paused_seconds, last_active_write_time
+        if pause_started_at is not None:
+            total_paused_seconds += max(0.0, wall_now - pause_started_at)
+            pause_started_at = None
+        last_active_write_time = _active_now_locked(wall_now)
+
+    def _recompute_speed_locked(active_now: float) -> None:
+        nonlocal current_speed_bps, current_speed_mb_s
+        while len(speed_records) > 2 and (active_now - speed_records[1][0]) > SPEED_WINDOW_SECONDS:
+            speed_records.popleft()
+
+        if (
+            len(speed_records) >= 2
+            and (active_now - last_active_write_time) <= SPEED_STALL_TIMEOUT_SECONDS
+        ):
+            anchor_t, anchor_b = speed_records[0]
+            dt = max(0.05, active_now - anchor_t)
+            db = max(0, speed_records[-1][1] - anchor_b)
+            if db > 0:
+                current_speed_bps = db / dt
+                current_speed_mb_s = round(current_speed_bps / (1024 * 1024), 1)
+        elif (active_now - last_active_write_time) > SPEED_STALL_TIMEOUT_SECONDS:
+            current_speed_bps = 0.0
+            current_speed_mb_s = 0.0
+
     def emit_copy_progress(force: bool = False):
-        nonlocal last_broadcast_time, current_speed_mb_s
+        nonlocal last_broadcast_time
         if not progress_callback:
             return
         now = time.time()
@@ -905,17 +947,9 @@ def copy_files_to_local(
                 return
             last_broadcast_time = now
 
-            while speed_records and now - speed_records[0][0] > 3.0:
-                speed_records.popleft()
-
-            if len(speed_records) >= 2:
-                dt = max(0.05, now - speed_records[0][0])
-                db = max(0, speed_records[-1][1] - speed_records[0][1])
-                speed_bps = db / dt
-                current_speed_mb_s = round(speed_bps / (1024 * 1024), 1)
-            else:
-                speed_bps = 0.0
-                current_speed_mb_s = 0.0
+            if pause_started_at is None:
+                _recompute_speed_locked(_active_now_locked(now))
+            speed_bps = current_speed_bps
 
             is_graceful_stopping = bool(
                 graceful_stop_event
@@ -957,6 +991,9 @@ def copy_files_to_local(
     def _copy_ticker_loop():
         while not stop_ticker.wait(0.4):
             try:
+                with copy_lock:
+                    if pause_started_at is not None:
+                        continue
                 emit_copy_progress(force=True)
             except Exception:
                 pass
@@ -1071,7 +1108,12 @@ def copy_files_to_local(
                             copied_bytes += src_size
                             current_file_index = idx + 1
                             current_status_label = fname
-                            speed_records.append((time.time(), copied_bytes))
+                            if speed_records:
+                                adjusted = deque((t, b + src_size) for t, b in speed_records)
+                                speed_records.clear()
+                                speed_records.extend(adjusted)
+                            else:
+                                speed_records.append((_active_now_locked(time.time()), copied_bytes))
                         copied_count += 1
                         skipped_identical_count += 1
                         receipt_records.append({
@@ -1124,30 +1166,44 @@ def copy_files_to_local(
                     active_file_copied_bytes = 0
 
                 with open(src_abs, "rb") as fsrc, open(part_path, "wb") as fdst:
-                    while True:
-                        if cancel_event and cancel_event.is_set():
-                            raise _CopyCancelledError("Local copy cancelled by user.")
-                        buf = fsrc.read(chunk_size)
-                        if not buf:
-                            break
-                        fdst.write(buf)
-                        stream_hasher.update(buf)
-                        n = len(buf)
-                        written_bytes += n
-                        bytes_added_for_file += n
-                        now = time.time()
+                    with copy_lock:
+                        _resume_speed_clock_locked(time.time())
+                    try:
+                        while True:
+                            if cancel_event and cancel_event.is_set():
+                                raise _CopyCancelledError("Local copy cancelled by user.")
+                            buf = fsrc.read(chunk_size)
+                            if not buf:
+                                break
+                            fdst.write(buf)
+                            stream_hasher.update(buf)
+                            n = len(buf)
+                            written_bytes += n
+                            bytes_added_for_file += n
+                            now = time.time()
+                            with copy_lock:
+                                copied_bytes += n
+                                active_file_copied_bytes += n
+                                active_now = _active_now_locked(now)
+                                last_active_write_time = active_now
+                                speed_records.append((active_now, copied_bytes))
+                                while len(speed_records) > 2 and (active_now - speed_records[1][0]) > SPEED_WINDOW_SECONDS:
+                                    speed_records.popleft()
+                            emit_copy_progress(force=False)
+                    finally:
+                        end_wall = time.time()
                         with copy_lock:
-                            copied_bytes += n
-                            active_file_copied_bytes += n
-                            speed_records.append((now, copied_bytes))
-                            while speed_records and now - speed_records[0][0] > 3.0:
-                                speed_records.popleft()
-                        emit_copy_progress(force=False)
+                            end_active = _active_now_locked(end_wall)
+                            if bytes_added_for_file > 0 and (not speed_records or speed_records[-1][1] != copied_bytes):
+                                speed_records.append((end_active, copied_bytes))
+                            _recompute_speed_locked(end_active)
+                            _pause_speed_clock_locked(end_wall)
 
                     if cancel_event and cancel_event.is_set():
                         raise _CopyCancelledError("Local copy cancelled by user.")
                     with copy_lock:
                         current_status_label = f"Verifying {fname}..."
+                    emit_copy_progress(force=True)
                     fdst.flush()
                     os.fsync(fdst.fileno())
 
@@ -1228,15 +1284,17 @@ def copy_files_to_local(
                 emit_copy_progress(force=True)
             except _CopyCancelledError:
                 with copy_lock:
+                    _pause_speed_clock_locked(time.time())
                     copied_bytes = max(0, copied_bytes - bytes_added_for_file)
                     speed_records.clear()
-                    speed_records.append((time.time(), copied_bytes))
+                    speed_records.append((_active_now_locked(time.time()), copied_bytes))
                 break
             except Exception as e:
                 with copy_lock:
+                    _pause_speed_clock_locked(time.time())
                     copied_bytes = max(0, copied_bytes - bytes_added_for_file)
                     speed_records.clear()
-                    speed_records.append((time.time(), copied_bytes))
+                    speed_records.append((_active_now_locked(time.time()), copied_bytes))
                 if part_path and os.path.exists(part_path):
                     try:
                         os.remove(part_path)
@@ -1259,6 +1317,7 @@ def copy_files_to_local(
                     add_log("ERROR", f"Failed copying {rel_path} to local: {e}")
             finally:
                 with copy_lock:
+                    _pause_speed_clock_locked(time.time())
                     active_file_total_bytes = 0
                     active_file_copied_bytes = 0
                 if reserved_dst and os.path.lexists(reserved_dst):

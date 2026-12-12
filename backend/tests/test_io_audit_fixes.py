@@ -388,17 +388,18 @@ def test_settings_sync_thread_safe_and_case_insensitive_mock_filter(isolated_env
 
 def test_folder_picker_cancel_does_not_launch_tkinter_fallback(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    calls = []
+
+    monkeypatch.setattr(
+        folder_picker,
+        "_run_com_dialog_sta",
+        lambda **_kwargs: (True, ""),
+    )
 
     def fake_run(cmd, *args, **kwargs):
-        calls.append(cmd[0])
-        if cmd[0] == "powershell":
-            return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
-        raise AssertionError("Tkinter fallback must not run when PowerShell dialog is cancelled cleanly")
+        raise AssertionError("Tkinter fallback must not run when COM dialog is cancelled cleanly")
 
     monkeypatch.setattr(folder_picker.subprocess, "run", fake_run)
     assert folder_picker.pick_folder_native() == ""
-    assert calls == ["powershell"]
 
 
 def test_volume_root_mountpoint_thumbnail_exif_and_mock_idempotency(isolated_env, monkeypatch):

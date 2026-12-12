@@ -433,7 +433,7 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
                 onScroll={handleFileListScroll}
                 onWheel={handleFileListUserInteract}
                 onTouchMove={handleFileListUserInteract}
-                className="max-h-32 overflow-y-auto space-y-1 p-2 bg-[#080a10] border border-zinc-800/90 rounded-xl font-mono text-xs divide-y divide-zinc-800/40 scrollbar-none"
+                className="max-h-32 overflow-y-auto space-y-1 p-2 bg-[#0b0b0c] border border-[#27272a] rounded font-mono text-xs divide-y divide-[#27272a]/50 scrollbar-none"
                 style={{
                   scrollBehavior: 'smooth',
                 }}
@@ -456,18 +456,18 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
                           itemRefs.current.delete(fname);
                         }
                       }}
-                      className={`flex items-center justify-between py-1 px-1.5 rounded transition-all ${
+                      className={`flex items-center justify-between py-1 px-1.5 rounded transition-colors ${
                         isActive
-                          ? 'bg-purple-950/30 text-white font-semibold'
+                          ? 'bg-[#1c1c1f] text-[#ededed] font-semibold'
                           : isDone
-                          ? 'text-zinc-400'
-                          : 'text-zinc-500'
+                          ? 'text-[#a1a1aa]'
+                          : 'text-[#71717a]'
                       }`}
                     >
                       <div className="flex items-center space-x-2 truncate flex-1 mr-2">
                         {isDone ? (
-                          <div className="w-3.5 h-3.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                            <Check className="w-2.5 h-2.5 text-emerald-400" />
+                          <div className="w-3.5 h-3.5 rounded-full bg-[#4cc38a]/15 border border-[#4cc38a]/40 flex items-center justify-center shrink-0">
+                            <Check className="w-2.5 h-2.5 text-[#4cc38a]" />
                           </div>
                         ) : isActive ? (
                           <div className="relative w-3.5 h-3.5 shrink-0 flex items-center justify-center">
@@ -476,7 +476,7 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
                                 cx="12"
                                 cy="12"
                                 r="10"
-                                stroke="#3f3f46"
+                                stroke="#27272a"
                                 strokeWidth="3"
                                 fill="none"
                               />
@@ -484,7 +484,7 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
                                 cx="12"
                                 cy="12"
                                 r="10"
-                                stroke="#a855f7"
+                                stroke="#a78bfa"
                                 strokeWidth="3"
                                 fill="none"
                                 strokeDasharray={62.8}
@@ -494,7 +494,7 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
                             </svg>
                           </div>
                         ) : (
-                          <div className="w-3.5 h-3.5 rounded-full border border-zinc-700 shrink-0" />
+                          <div className="w-3.5 h-3.5 rounded-full border border-[#3f3f46] shrink-0" />
                         )}
 
                         <span className="truncate text-[11px]">{fname}</span>
@@ -502,11 +502,11 @@ const ProgressCard: React.FC<ProgressCardProps> = React.memo(({
 
                       <span className="text-[10px] shrink-0 font-sans">
                         {isDone ? (
-                          <span className="text-emerald-400 font-medium">Done</span>
+                          <span className="text-[#4cc38a] font-medium">Done</span>
                         ) : isActive ? (
-                          <span className="text-purple-300 font-mono font-bold">{Math.round(itemPct)}%</span>
+                          <span className="text-[#a78bfa] font-mono font-bold">{Math.round(itemPct)}%</span>
                         ) : (
-                          <span className="text-zinc-600">Queued</span>
+                          <span className="text-[#71717a]">Queued</span>
                         )}
                       </span>
                     </div>
